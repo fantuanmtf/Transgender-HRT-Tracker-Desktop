@@ -30,7 +30,9 @@ add_executable(hrt_cli
     src/cli/args.cpp
     src/cli/commands/version.cpp
     src/cli/commands/init.cpp
+    src/cli/commands/key.cpp
     src/cli/commands/profile.cpp
+    src/cli/io/password.cpp
     src/cli/commands/drugs.cpp
     src/cli/commands/dose.cpp
     src/cli/commands/forecast.cpp
@@ -62,6 +64,7 @@ if(BUILD_TESTING)
         tests/unit/store/json_test.cpp
         tests/unit/store/vault_codec_test.cpp
         tests/unit/store/vault_io_test.cpp
+        tests/unit/app/vault_session_test.cpp
         tests/unit/crypto/c11_crypto_test.c
         tests/unit/crypto/crypto_common_test.cpp
         tests/unit/crypto/sha256_test.cpp
@@ -73,6 +76,7 @@ if(BUILD_TESTING)
         tests/unit/crypto/hmac_pbkdf2_test.cpp
         tests/unit/crypto/aes_gcm_test.cpp
         tests/integration/cli_test.cpp
+        tests/integration/key_cli_test.cpp
     )
     target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     target_compile_definitions(hrt_tests PRIVATE HRT_CLI_PATH="$<TARGET_FILE:hrt_cli>")

@@ -89,3 +89,19 @@ inline int run_all() {
             ::hrt_test::fail(__FILE__, __LINE__, #a " != " #b);                  \
         }                                                                        \
     } while (false)
+
+#define ASSERT_TRUE(cond)                                                        \
+    do {                                                                         \
+        if (!(cond)) {                                                           \
+            ::hrt_test::fail(__FILE__, __LINE__, #cond);                         \
+            return;                                                              \
+        }                                                                        \
+    } while (false)
+
+#define ASSERT_FALSE(cond)                                                       \
+    do {                                                                         \
+        if ((cond)) {                                                            \
+            ::hrt_test::fail(__FILE__, __LINE__, "!(" #cond ")");                \
+            return;                                                              \
+        }                                                                        \
+    } while (false)

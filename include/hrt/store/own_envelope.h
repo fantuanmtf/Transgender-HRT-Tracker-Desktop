@@ -34,6 +34,8 @@ struct OwnOpenResult {
     Vault vault;
     bool has_private_key{false};
     hrt_rsa_private_key private_key{};
+    bool has_metadata{false};
+    OwnMetadata metadata{};
 };
 
 namespace own_detail {
@@ -368,8 +370,59 @@ inline OwnOpenResult open_own_envelope(std::string_view bytes, std::string_view 
     result.vault = vault_res.value();
     result.has_private_key = true;
     result.private_key = priv;
+    result.has_metadata = true;
+    result.metadata = meta;
     hrt_secure_zero(&priv, sizeof priv);
     return result;
+}
+
+inline Result<std::string> reseal_own_vault_with_metadata(const Vault& vault,
+                                                          const OwnMetadata& metadata) {
+    using namespace own_detail;
+    std::array<std::uint8_t, kOwnMetadataSize> metadata_bytes;
+    encode_own_metadata(metadata, metadata_bytes);
+    const auto checked = decode_own_metadata(metadata_bytes);
+    if (!checked.ok()) {
+        return Result<std::string>::err(checked.error().code, checked.error().message);
+    }
+    const auto encoded = encode_vault(vault);
+    if (!encoded.ok()) {
+        return Result<std::string>::err(encoded.error().code, encoded.error().message);
+    }
+    std::string json = encoded.value();
+    OwnMetadata meta = metadata;
+    SecretArray<32> dek;
+    SecretArray<32> seed;
+    if (!fill_random(dek.data(), dek.size()) || !fill_random(seed.data(), seed.size()) ||
+        !fill_random(meta.payload_nonce.data(), meta.payload_nonce.size())) {
+        hrt_secure_zero(json.data(), json.size());
+        return Result<std::string>::err(ErrorCode::internal, "random generator failed");
+    }
+    hrt_rsa_public_key pub{};
+    std::memcpy(pub.n, meta.n.data(), sizeof pub.n);
+    pub.e = meta.e;
+    if (hrt_rsa_oaep_encrypt(&pub, dek.data(), dek.size(), seed.data(),
+                             meta.wrapped_dek.data()) != HRT_CRYPTO_OK) {
+        hrt_secure_zero(json.data(), json.size());
+        return Result<std::string>::err(ErrorCode::internal, "DEK wrap failed");
+    }
+    encode_own_metadata(meta, metadata_bytes);
+    const auto header = make_sealed_header(StorageMode::own_aes_rsa, kOwnMetadataSize);
+    std::vector<std::uint8_t> aad;
+    aad.reserve(header.size() + metadata_bytes.size());
+    aad.insert(aad.end(), header.begin(), header.end());
+    aad.insert(aad.end(), metadata_bytes.begin(), metadata_bytes.end());
+    std::vector<std::uint8_t> ciphertext(json.size() + 16);
+    const auto* json_bytes = reinterpret_cast<const std::uint8_t*>(json.data());
+    if (hrt_aes256_gcm_encrypt(dek.data(), meta.payload_nonce.data(), aad.data(), aad.size(),
+                               json_bytes, json.size(), ciphertext.data(),
+                               ciphertext.data() + json.size()) != HRT_CRYPTO_OK) {
+        hrt_secure_zero(json.data(), json.size());
+        return Result<std::string>::err(ErrorCode::internal, "payload encryption failed");
+    }
+    hrt_secure_zero(json.data(), json.size());
+    const std::vector<std::uint8_t> metadata_vec(metadata_bytes.begin(), metadata_bytes.end());
+    return encode_sealed_container(StorageMode::own_aes_rsa, metadata_vec, ciphertext);
 }
 
 }  // namespace hrt

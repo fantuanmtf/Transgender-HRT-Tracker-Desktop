@@ -1,9 +1,13 @@
 #include "commands/forecast.h"
 
+#include <iostream>
+#include <string_view>
+
 #include "hrt/app/forecast.h"
-#include "hrt/app/vault_service.h"
+#include "hrt/app/vault_session.h"
 #include "hrt/base/time.h"
 #include "hrt/drugs/catalog.h"
+#include "io/password.h"
 #include "render/forecast_table.h"
 
 namespace hrt::cli {
@@ -29,11 +33,13 @@ int cmd_forecast(const CliArgs& args, CliContext& ctx) {
     const auto step = parse_duration(*args.find_value("step"));
     if (!step.ok()) return report_error(ctx, with_field(step.error(), "step"));
 
-    const auto loaded = load_vault_file(ctx.vault_path, all_drugs());
-    if (!loaded.ok()) return report_error(ctx, loaded.error());
+    const auto session = open_vault_session(
+        ctx.vault_path, all_drugs(),
+        [&ctx](std::string_view prompt) { return read_password(std::cin, ctx.out, prompt); });
+    if (!session.ok()) return report_error(ctx, session.error());
 
     const ForecastRequest request{from.value(), to.value(), step.value(), 10000};
-    const auto rows = build_forecast(loaded.value().doses, all_drugs(), request);
+    const auto rows = build_forecast(session.value().vault.doses, all_drugs(), request);
     if (!rows.ok()) {
         Error error = rows.error();
         if (error.code == ErrorCode::out_of_range &&
