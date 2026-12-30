@@ -11,6 +11,7 @@
 
 #include "hrt/base/result.h"
 #include "hrt/crypto/wipe.h"
+#include "hrt/crypto/wipe_file.h"
 #include "hrt/drugs/catalog.h"
 #include "hrt/store/own_envelope.h"
 #include "hrt/store/sealed_format.h"
@@ -149,8 +150,7 @@ inline Result<VaultSession> open_vault_session(const std::filesystem::path& path
         if (!password.ok()) return Result<VaultSession>::err(password.error().code, password.error().message);
         const OwnOpenResult opened = open_own_envelope(raw.value(), password.value());
         if (opened.status == OwnOpenStatus::duress) {
-            std::error_code ec;
-            (void)std::filesystem::remove(path, ec);
+            (void)wipe_vault_store(path);
             return Result<VaultSession>::err(ErrorCode::corrupt_data, "vault unlock failed");
         }
         if (opened.status == OwnOpenStatus::wrong_password) {

@@ -122,12 +122,24 @@ TEST(key_init_own_roundtrip_wrong_password_and_duress) {
 
     const auto duress_path = dir / "duress.json";
     std::filesystem::copy_file(path, duress_path);
+    {
+        std::ofstream temp_out(duress_path.string() + ".tmp.123", std::ios::binary);
+        temp_out << "temporary";
+        std::ofstream backup_out(duress_path.string() + ".bak", std::ios::binary);
+        backup_out << "backup";
+        std::ofstream notes_out(dir / "notes.txt", std::ios::binary);
+        notes_out << "keep";
+    }
     const auto wiped = run_cli_with_input({"--vault", duress_path.string(), "profile", "show"},
                                           duress + "\n");
     EXPECT_EQ(wiped.exit_code, 3);
     EXPECT_TRUE(wiped.out.find(duress) == std::string::npos);
     EXPECT_TRUE(wiped.err.find(duress) == std::string::npos);
     EXPECT_FALSE(std::filesystem::exists(duress_path));
+    EXPECT_FALSE(std::filesystem::exists(duress_path.string() + ".tmp.123"));
+    EXPECT_FALSE(std::filesystem::exists(duress_path.string() + ".bak"));
+    EXPECT_TRUE(std::filesystem::exists(dir / "notes.txt"));
+    EXPECT_EQ(read_file(dir / "notes.txt"), std::string("keep"));
 
     const auto original = run_cli_with_input({"--vault", path_arg, "profile", "show"},
                                              password + "\n");

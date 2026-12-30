@@ -105,3 +105,10 @@ inline int run_all() {
             return;                                                              \
         }                                                                        \
     } while (false)
+#define ASSERT_EQ(a, b)                                                          \
+    do {                                                                         \
+        if (!((a) == (b))) {                                                     \
+            ::hrt_test::fail(__FILE__, __LINE__, #a " == " #b);                  \
+            return;                                                              \
+        }                                                                        \
+    } while (false)
