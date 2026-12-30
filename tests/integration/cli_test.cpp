@@ -178,6 +178,13 @@ TEST(cli_remove_and_empty_vault) {
     std::filesystem::remove_all(dir);
 }
 
+TEST(cli_drug_show_discloses_no_covariate_effect) {
+    const auto r = run_cli({"drug", "show", "estradiol_oral"});
+    EXPECT_EQ(r.exit_code, 0);
+    EXPECT_TRUE(r.out.find("covariates: No covariate effect is applied; age, height, and weight "
+                           "are stored only.") != std::string::npos);
+}
+
 TEST(cli_issue_prints_github_url) {
     auto r = run_cli({"issue"});
     EXPECT_EQ(r.exit_code, 0);

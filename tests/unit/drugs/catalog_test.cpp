@@ -91,3 +91,12 @@ TEST(catalog_declared_reference_peaks_render_as_documented) {
     const Fp sub_peak = bateman_level(sub->params, 1000, 3600).value();
     EXPECT_EQ(format_pg_ml(pgml_from_fp(sub_peak, false)), "144.00 pg/mL");
 }
+
+TEST(catalog_testosterone_reference_peak) {
+    const DrugSpec* t = find_drug("testosterone_cypionate_im");
+    // Evidence doc target: 200 mg peaks near 1.84 days at about 9966 pg/mL;
+    // 44 h is checked within ±1% so the test records the peak magnitude, not rounding.
+    const PgMl peak = pgml_from_fp(bateman_level(t->params, 200000, 44 * 3600).value(), false);
+    EXPECT_TRUE(peak.hundredths >= 986634 && peak.hundredths <= 1006566);
+    EXPECT_FALSE(peak.capped);
+}
