@@ -41,6 +41,7 @@ if(BUILD_TESTING)
         tests/unit/model/schedule_test.cpp
         tests/unit/pk/bateman_test.cpp
         tests/unit/drugs/catalog_test.cpp
+        tests/unit/app/forecast_test.cpp
     )
     target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     target_link_libraries(hrt_tests PRIVATE hrt)

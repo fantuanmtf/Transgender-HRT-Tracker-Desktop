@@ -18,6 +18,23 @@ struct Duration {
     std::int64_t seconds{};
 };
 
+constexpr bool operator==(Instant a, Instant b) noexcept { return a.seconds == b.seconds; }
+constexpr bool operator==(Duration a, Duration b) noexcept { return a.seconds == b.seconds; }
+
+constexpr Instant operator+(Instant instant, std::int64_t seconds) noexcept {
+    __extension__ using i128 = __int128;
+    const i128 sum = static_cast<i128>(instant.seconds) + seconds;
+    const i128 lo = std::numeric_limits<std::int64_t>::min();
+    const i128 hi = std::numeric_limits<std::int64_t>::max();
+    if (sum < lo) return Instant{static_cast<std::int64_t>(lo)};
+    if (sum > hi) return Instant{static_cast<std::int64_t>(hi)};
+    return Instant{static_cast<std::int64_t>(sum)};
+}
+
+constexpr Instant operator+(Instant instant, Duration duration) noexcept {
+    return instant + duration.seconds;
+}
+
 inline constexpr std::int64_t kMinInstantSeconds = 0;            // 1970-01-01T00:00:00Z
 inline constexpr std::int64_t kMaxInstantSeconds = 253402300799; // 9999-12-31T23:59:59Z
 
