@@ -1,0 +1,41 @@
+cmake_minimum_required(VERSION 3.25)
+project(hrt VERSION 0.0.1 LANGUAGES C CXX)
+
+option(HRT_SANITIZE "Enable address and undefined-behavior sanitizers" OFF)
+
+set(HRT_WARNINGS "")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set(HRT_WARNINGS -Wall -Wextra -Wpedantic -Wconversion)
+endif()
+
+set(HRT_SANITIZER_FLAGS "")
+if(HRT_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set(HRT_SANITIZER_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer)
+endif()
+
+add_library(hrt INTERFACE)
+target_include_directories(hrt INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(hrt INTERFACE cxx_std_20)
+
+add_executable(hrt_cli
+    src/cli/main.cpp
+    src/cli/commands/version.cpp
+)
+target_include_directories(hrt_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/cli")
+target_link_libraries(hrt_cli PRIVATE hrt)
+target_compile_options(hrt_cli PRIVATE ${HRT_WARNINGS} ${HRT_SANITIZER_FLAGS})
+target_link_options(hrt_cli PRIVATE ${HRT_SANITIZER_FLAGS})
+set_target_properties(hrt_cli PROPERTIES OUTPUT_NAME hrt)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(hrt_tests
+        tests/test_main.cpp
+        tests/unit/version_test.cpp
+    )
+    target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+    target_link_libraries(hrt_tests PRIVATE hrt)
+    target_compile_options(hrt_tests PRIVATE ${HRT_WARNINGS} ${HRT_SANITIZER_FLAGS})
+    target_link_options(hrt_tests PRIVATE ${HRT_SANITIZER_FLAGS})
+    add_test(NAME hrt_tests COMMAND hrt_tests)
+endif()
