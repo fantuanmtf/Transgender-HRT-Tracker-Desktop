@@ -68,6 +68,8 @@ if(BUILD_TESTING)
         tests/unit/crypto/sha512_test.cpp
         tests/unit/crypto/bigint_test.cpp
         tests/unit/crypto/rsa_test.cpp
+        tests/unit/store/own_envelope_test.cpp
+        tests/unit/store/vault_store_test.cpp
         tests/unit/crypto/hmac_pbkdf2_test.cpp
         tests/unit/crypto/aes_gcm_test.cpp
         tests/integration/cli_test.cpp
