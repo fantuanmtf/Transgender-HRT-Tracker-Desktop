@@ -2,15 +2,14 @@
 
 #include "hrt/version.h"
 
-#include <cstdio>
+namespace hrt::cli {
 
-int cmd_version(int argc, char** argv) {
-    (void)argv;
-    if (argc != 0) {
-        std::fputs("Usage: hrt version\n", stderr);
-        return 2;
+int cmd_version(const CliArgs& args, CliContext& ctx) {
+    if (!args.positionals.empty() || !args.options.empty()) {
+        return usage_error(ctx, "usage: hrt version");
     }
-    std::printf("hrt %.*s\n", static_cast<int>(hrt::version_string().size()),
-                hrt::version_string().data());
+    ctx.out << "hrt " << hrt::version_string() << "\n";
     return 0;
 }
+
+}  // namespace hrt::cli

@@ -19,7 +19,17 @@ target_compile_features(hrt INTERFACE cxx_std_20)
 
 add_executable(hrt_cli
     src/cli/main.cpp
+    src/cli/dispatch.cpp
+    src/cli/args.cpp
     src/cli/commands/version.cpp
+    src/cli/commands/init.cpp
+    src/cli/commands/profile.cpp
+    src/cli/commands/drugs.cpp
+    src/cli/commands/dose.cpp
+    src/cli/commands/forecast.cpp
+    src/cli/commands/issue.cpp
+    src/cli/render/text_format.cpp
+    src/cli/render/forecast_table.cpp
 )
 target_include_directories(hrt_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/cli")
 target_link_libraries(hrt_cli PRIVATE hrt)
@@ -45,8 +55,10 @@ if(BUILD_TESTING)
         tests/unit/store/json_test.cpp
         tests/unit/store/vault_codec_test.cpp
         tests/unit/store/vault_io_test.cpp
+        tests/integration/cli_test.cpp
     )
     target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+    target_compile_definitions(hrt_tests PRIVATE HRT_CLI_PATH="$<TARGET_FILE:hrt_cli>")
     target_link_libraries(hrt_tests PRIVATE hrt)
     target_compile_options(hrt_tests PRIVATE ${HRT_WARNINGS} ${HRT_SANITIZER_FLAGS})
     target_link_options(hrt_tests PRIVATE ${HRT_SANITIZER_FLAGS})

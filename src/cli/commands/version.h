@@ -1,3 +1,10 @@
 #pragma once
 
-int cmd_version(int argc, char** argv);
+#include "args.h"
+#include "command_context.h"
+
+namespace hrt::cli {
+
+int cmd_version(const CliArgs& args, CliContext& ctx);
+
+}  // namespace hrt::cli
