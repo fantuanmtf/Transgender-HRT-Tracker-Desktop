@@ -56,7 +56,7 @@ inline int run_all() {
     struct HRT_TEST_CONCAT(hrt_test_reg_, name) {                                \
         HRT_TEST_CONCAT(hrt_test_reg_, name)() {                                 \
             ::hrt_test::cases().push_back(                                       \
-                {"#name", &HRT_TEST_CONCAT(hrt_test_fn_, name)});                \
+                {#name, &HRT_TEST_CONCAT(hrt_test_fn_, name)});                  \
         }                                                                        \
     } HRT_TEST_CONCAT(hrt_test_inst_, name);                                     \
     }                                                                            \
@@ -73,6 +73,13 @@ inline int run_all() {
     do {                                                                         \
         if (!((a) == (b))) {                                                     \
             ::hrt_test::fail(__FILE__, __LINE__, #a " == " #b);                  \
+        }                                                                        \
+    } while (false)
+
+#define EXPECT_FALSE(cond)                                                       \
+    do {                                                                         \
+        if ((cond)) {                                                            \
+            ::hrt_test::fail(__FILE__, __LINE__, "!(" #cond ")");                \
         }                                                                        \
     } while (false)
 
