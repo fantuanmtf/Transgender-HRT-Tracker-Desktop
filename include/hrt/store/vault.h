@@ -1,0 +1,32 @@
+#pragma once
+
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+#include "hrt/base/result.h"
+#include "hrt/model/dose_event.h"
+#include "hrt/model/profile.h"
+
+namespace hrt {
+
+inline constexpr std::int64_t kVaultSchema = 1;
+
+struct Vault {
+    Profile profile;
+    std::vector<DoseEvent> doses;
+    bool operator==(const Vault&) const = default;
+};
+
+inline Result<std::uint64_t> next_dose_id(const Vault& vault) {
+    std::uint64_t maximum = 0;
+    for (const auto& dose : vault.doses) {
+        if (dose.id > maximum) maximum = dose.id;
+    }
+    if (maximum == std::numeric_limits<std::uint64_t>::max()) {
+        return Result<std::uint64_t>::err(ErrorCode::out_of_range, "dose id space exhausted");
+    }
+    return Result<std::uint64_t>::ok(maximum + 1U);
+}
+
+}  // namespace hrt

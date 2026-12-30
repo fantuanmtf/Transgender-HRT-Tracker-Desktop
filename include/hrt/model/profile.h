@@ -25,6 +25,7 @@ struct Profile {
     std::uint16_t age_years{};
     std::uint32_t height_mm{};
     std::uint32_t weight_g{};
+    bool operator==(const Profile&) const = default;
 };
 
 inline Status validate_profile(const Profile& profile) {

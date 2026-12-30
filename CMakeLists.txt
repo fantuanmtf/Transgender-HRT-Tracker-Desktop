@@ -42,6 +42,9 @@ if(BUILD_TESTING)
         tests/unit/pk/bateman_test.cpp
         tests/unit/drugs/catalog_test.cpp
         tests/unit/app/forecast_test.cpp
+        tests/unit/store/json_test.cpp
+        tests/unit/store/vault_codec_test.cpp
+        tests/unit/store/vault_io_test.cpp
     )
     target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     target_link_libraries(hrt_tests PRIVATE hrt)
