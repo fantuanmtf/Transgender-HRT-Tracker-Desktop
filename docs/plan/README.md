@@ -4,9 +4,9 @@ This directory is the durable source of truth for the project across sessions.
 It was started on 2026-12-31, when the repository contained only `README.md`
 and the BSD-3-Clause `LICENSE`.
 
-**Status:** planning baseline. No product code exists yet. The 0.0.1 plan is a
-proposal for review; unresolved decisions are tracked in
-[`open-questions.md`](open-questions.md).
+**Status:** 0.0.1 core CLI implemented on branch `0.0.1-core-cli` (plaintext,
+three PK models). Later milestones remain planned; unresolved decisions are
+tracked in [`open-questions.md`](open-questions.md).
 
 ## Reading order
 
@@ -70,7 +70,7 @@ proposal for review; unresolved decisions are tracked in
 | Milestone | State | Notes |
 |---|---|---|
 | Planning baseline | Draft for review | This directory |
-| 0.0.1 core CLI slice | Planned, not started | See [`plans/0.0.1.md`](plans/0.0.1.md) |
+| 0.0.1 core CLI slice | Complete 2026-12-31 | `tools/verify.sh` passed (debug, release, ASan/UBSan); MinGW cross-build produced `hrt.exe`; no floats scan clean; see [`plans/0.0.1.md`](plans/0.0.1.md) |
 | 0.0.2 private vault and key init | Provisional | See [`roadmap.md`](roadmap.md) |
 | 0.0.3 labs and calibration | Provisional | Design needed before implementation |
 | 0.0.4 journal | Provisional | |

@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ make
+      - name: Debug build and tests
+        run: |
+          cmake --preset linux-debug
+          cmake --build --preset linux-debug
+          ctest --preset linux-debug --output-on-failure
+      - name: ASan and UBSan build and tests
+        run: |
+          cmake --preset linux-asan-ubsan
+          cmake --build --preset linux-asan-ubsan
+          ctest --preset linux-asan-ubsan --output-on-failure
+      - name: Release build and tests
+        run: |
+          cmake --preset linux-release
+          cmake --build --preset linux-release
+          ctest --preset linux-release --output-on-failure
+
+  windows-cross:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64 and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake make g++-mingw-w64-x86-64
+      - name: Build Windows executable
+        run: |
+          cmake --preset windows-mingw-release
+          cmake --build --preset windows-mingw-release
+          test -f build/windows-mingw-release/hrt.exe
+          file build/windows-mingw-release/hrt.exe

@@ -7,7 +7,7 @@ date, and update affected documents/plans.
 
 | ID | Question | Status / needed by | Decision or proposed default |
 |---|---|---|---|
-| OQ-01 | Is 0.0.1 only the core CLI slice, with `key init`/encryption in 0.0.2? | Open, before 0.0.1 code | Yes: core CLI only; crypto, journal, labs/fit later |
+| OQ-01 | Is 0.0.1 only the core CLI slice, with `key init`/encryption in 0.0.2? | Resolved 2026-12-31 | Yes: 0.0.1 is the core CLI only; crypto, journal, labs/fit are later milestones |
 | OQ-02 | Estradiol dose ceilings and sublingual hold? | Resolved 2026-12-31 | No per-drug dose ceilings; keep the 60-minute sublingual hold requirement; very large results auto-saturate/format with `[capped]` |
 | OQ-03 | Does "one caliper = 25 g" mean a 25 g tube or a 25 g application? | Resolved 2026-12-31 (evidence) | Literature supports 0.06% gel 1.25 g = 0.75 mg and 2.5 g = 1.5 mg estradiol; "one caliper" is likely 2.5 g / 1.5 mg, not 25 g or 25 mg; product-specific conversion still required |
 | OQ-04 | Should age, height, and weight affect 0.0.1 curves? | Open, before 0.0.1 parameter freeze | Store them, but apply no covariate without cited model evidence; state this in docs/UI |
@@ -20,14 +20,13 @@ date, and update affected documents/plans.
 | OQ-11 | Does "receive five issues then RC" mean five issues received, or five resolved? | Open, before public 0.0.9 release | Five user issues triaged; RC branch then fixes accepted issues; clarify whether unresolved count |
 | OQ-12 | How should 0.0.1 present very large values? | Resolved 2026-12-31 | No model input ceilings; fixed-point saturation automatically formats to the maximum sentinel `2147483648.00 pg/mL [capped]`; stored dose unchanged when representable |
 
-## OQ-01 — 0.0.1 scope
+## OQ-01 — 0.0.1 scope (resolved 2026-12-31)
 
-Earlier discussion considered putting minimal versions of labs, journal,
-encryption, and `key init` into 0.0.1. The roadmap currently assumes 0.0.1 is
-the "quick pass" core: profile, doses, three forecasts, automatic numeric
-saturation, plaintext storage, docs. `key init`, the own AES+RSA/GnuPG/OpenSSL
-modes, journal, and labs/fit start in 0.0.2–0.0.4. If the user wants `key init`
-in 0.0.1, `plans/0.0.1.md` needs to be extended before implementation starts.
+0.0.1 is the "quick pass" core: profile, doses, three forecasts, automatic
+numeric saturation, plaintext storage, and docs. The `key init` modes, own
+AES+RSA crypto, GnuPG/OpenSSL adapters, journal, and labs/fit start in
+0.0.2–0.0.4. `hrt issue` was added to 0.0.1 at the user's request; it prints
+the GitHub issue URL without opening a browser or accessing the network.
 
 ## OQ-02 — Dose ceilings and sublingual hold (resolved 2026-12-31)
 
