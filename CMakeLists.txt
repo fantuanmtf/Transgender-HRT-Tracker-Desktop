@@ -36,6 +36,7 @@ if(BUILD_TESTING)
         tests/unit/base/fp_exp_test.cpp
         tests/unit/base/decimal_test.cpp
         tests/unit/base/pgml_test.cpp
+        tests/unit/base/time_test.cpp
     )
     target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     target_link_libraries(hrt_tests PRIVATE hrt)
