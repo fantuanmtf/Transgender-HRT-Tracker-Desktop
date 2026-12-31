@@ -61,6 +61,7 @@ if(BUILD_TESTING)
         tests/unit/model/lab_result_test.cpp
         tests/unit/model/schedule_test.cpp
         tests/unit/pk/bateman_test.cpp
+        tests/unit/pk/analyte_predictor_test.cpp
         tests/unit/drugs/catalog_test.cpp
         tests/unit/app/forecast_test.cpp
         tests/unit/store/json_test.cpp
