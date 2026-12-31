@@ -54,9 +54,11 @@ if(BUILD_TESTING)
         tests/unit/base/fp_test.cpp
         tests/unit/base/fp_exp_test.cpp
         tests/unit/base/decimal_test.cpp
+        tests/unit/base/decimal_format_test.cpp
         tests/unit/base/pgml_test.cpp
         tests/unit/base/time_test.cpp
         tests/unit/model/profile_test.cpp
+        tests/unit/model/lab_result_test.cpp
         tests/unit/model/schedule_test.cpp
         tests/unit/pk/bateman_test.cpp
         tests/unit/drugs/catalog_test.cpp
