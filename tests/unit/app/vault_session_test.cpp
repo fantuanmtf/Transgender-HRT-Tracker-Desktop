@@ -45,7 +45,8 @@ hrt_rsa_private_key fixture_private() {
 }
 Vault sample_vault() {
     return Vault{Profile{Direction::feminizing, 28, 1700, 65000},
-                 {DoseEvent{1, "estradiol_oral", 2000, Instant{1767225600}}}};
+                 {DoseEvent{1, "estradiol_oral", 2000, Instant{1767225600}}},
+                 {LabResult{1, Analyte::testosterone, 550000, "pg/mL", Instant{1767312000}}}};
 }
 std::filesystem::path temp_vault(const std::string& name) {
     const auto dir = std::filesystem::temp_directory_path() / ("hrt-session-test-" + name);
@@ -73,6 +74,8 @@ TEST(vault_session_plaintext_does_not_prompt_and_saves) {
     const auto loaded = load_vault_file(path, all_drugs());
     ASSERT_TRUE(loaded.ok());
     EXPECT_EQ(loaded.value().profile.age_years, 31U);
+    ASSERT_EQ(loaded.value().labs.size(), 1U);
+    EXPECT_EQ(loaded.value().labs[0].value_hundredths, 550000);
     std::filesystem::remove_all(path.parent_path());
 }
 
@@ -104,6 +107,8 @@ TEST(vault_session_own_prompts_once_and_resaves) {
     });
     ASSERT_TRUE(reopened.ok());
     EXPECT_EQ(reopened.value().vault.profile.age_years, 33U);
+    ASSERT_EQ(reopened.value().vault.labs.size(), 1U);
+    EXPECT_EQ(reopened.value().vault.labs[0].value_hundredths, 550000);
     std::filesystem::remove_all(path.parent_path());
 }
 

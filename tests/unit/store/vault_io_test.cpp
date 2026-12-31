@@ -55,6 +55,25 @@ TEST(vault_file_roundtrip_permissions_and_unknown_drug) {
     std::filesystem::remove_all(dir);
 }
 
+TEST(vault_file_schema1_fixture_migrates_on_save) {
+    const auto dir = make_temp_dir();
+    std::filesystem::create_directories(dir);
+    const auto path = dir / "vault.json";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "{\"schema\":1,\"profile\":{\"direction\":\"feminizing\",\"age_years\":28,"
+               "\"height_mm\":1700,\"weight_g\":65000},\"doses\":[]}";
+    }
+    const auto loaded = hrt::load_vault_file(path, hrt::all_drugs());
+    ASSERT_TRUE(loaded.ok());
+    EXPECT_TRUE(loaded.value().labs.empty());
+    ASSERT_TRUE(hrt::save_vault_file(path, loaded.value()).ok());
+    const std::string saved = hrt::read_text_file(path).value();
+    EXPECT_TRUE(saved.find("\"schema\":2") != std::string::npos);
+    EXPECT_TRUE(saved.find("\"labs\":[]") != std::string::npos);
+    std::filesystem::remove_all(dir);
+}
+
 TEST(vault_file_errors_and_missing_parent_creation) {
     const auto dir = make_temp_dir();
     const auto path = dir / "nested" / "deeper" / "vault.json";

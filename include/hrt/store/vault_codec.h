@@ -49,14 +49,23 @@ inline Result<Vault> decode_vault(std::string_view json) {
         return vault_detail::corrupt("vault root must be an object");
     }
     const auto& root_object = std::get<JsonValue::Object>(root.data);
-    if (root_object.size() != 3 || vault_detail::field(root_object, "schema") == nullptr ||
-        vault_detail::field(root_object, "profile") == nullptr ||
-        vault_detail::field(root_object, "doses") == nullptr) {
-        return vault_detail::corrupt("vault must contain only schema, profile, and doses");
-    }
     const JsonValue* schema_value = vault_detail::field(root_object, "schema");
-    if (!schema_value || !std::holds_alternative<std::int64_t>(schema_value->data) ||
-        std::get<std::int64_t>(schema_value->data) != kVaultSchema) {
+    if (!schema_value || !std::holds_alternative<std::int64_t>(schema_value->data)) {
+        return vault_detail::corrupt("vault schema must be an integer");
+    }
+    const std::int64_t schema = std::get<std::int64_t>(schema_value->data);
+    if (schema == 1) {
+        if (root_object.size() != 3 || vault_detail::field(root_object, "profile") == nullptr ||
+            vault_detail::field(root_object, "doses") == nullptr) {
+            return vault_detail::corrupt("schema 1 vault must contain only schema, profile, and doses");
+        }
+    } else if (schema == 2) {
+        if (root_object.size() != 4 || vault_detail::field(root_object, "profile") == nullptr ||
+            vault_detail::field(root_object, "doses") == nullptr ||
+            vault_detail::field(root_object, "labs") == nullptr) {
+            return vault_detail::corrupt("schema 2 vault must contain only schema, profile, doses, and labs");
+        }
+    } else {
         return vault_detail::corrupt("unsupported vault schema");
     }
 
@@ -149,6 +158,62 @@ inline Result<Vault> decode_vault(std::string_view json) {
         }
         vault.doses.push_back(std::move(event));
     }
+
+    if (schema == 2) {
+        const JsonValue* labs_value = vault_detail::field(root_object, "labs");
+        if (!labs_value || !std::holds_alternative<JsonValue::Array>(labs_value->data)) {
+            return vault_detail::corrupt("labs must be an array");
+        }
+        const auto& labs_array = std::get<JsonValue::Array>(labs_value->data);
+        for (const JsonValue& lab_value : labs_array) {
+            if (!std::holds_alternative<JsonValue::Object>(lab_value.data)) {
+                return vault_detail::corrupt("lab must be an object");
+            }
+            const auto& object = std::get<JsonValue::Object>(lab_value.data);
+            if (object.size() != 5 || vault_detail::field(object, "id") == nullptr ||
+                vault_detail::field(object, "analyte") == nullptr ||
+                vault_detail::field(object, "value_hundredths") == nullptr ||
+                vault_detail::field(object, "unit") == nullptr ||
+                vault_detail::field(object, "at") == nullptr) {
+                return vault_detail::corrupt(
+                    "lab must contain only id, analyte, value_hundredths, unit, at");
+            }
+            std::int64_t id = 0;
+            std::int64_t value_hundredths = 0;
+            std::int64_t at = 0;
+            if (!vault_detail::read_integer(object, "id", id) ||
+                !vault_detail::read_integer(object, "value_hundredths", value_hundredths) ||
+                !vault_detail::read_integer(object, "at", at)) {
+                return vault_detail::corrupt("lab id, value_hundredths, and at must be integers");
+            }
+            const JsonValue* analyte_value = vault_detail::field(object, "analyte");
+            const JsonValue* unit_value = vault_detail::field(object, "unit");
+            if (!analyte_value || !std::holds_alternative<std::string>(analyte_value->data) ||
+                !unit_value || !std::holds_alternative<std::string>(unit_value->data)) {
+                return vault_detail::corrupt("lab analyte and unit must be strings");
+            }
+            if (id < 1) {
+                return Result<Vault>::err(ErrorCode::invalid_argument, "lab id must be at least 1");
+            }
+            const std::uint64_t lab_id = static_cast<std::uint64_t>(id);
+            for (const auto& existing : vault.labs) {
+                if (existing.id == lab_id) {
+                    return Result<Vault>::err(ErrorCode::invalid_argument, "duplicate lab id");
+                }
+            }
+            const auto analyte = parse_analyte(std::get<std::string>(analyte_value->data));
+            if (!analyte.ok()) {
+                return Result<Vault>::err(analyte.error().code, analyte.error().message);
+            }
+            LabResult lab{lab_id, analyte.value(), value_hundredths,
+                          std::get<std::string>(unit_value->data), Instant{at}};
+            const Status lab_status = validate_lab_result(lab);
+            if (!lab_status.ok()) {
+                return Result<Vault>::err(lab_status.error().code, lab_status.error().message);
+            }
+            vault.labs.push_back(std::move(lab));
+        }
+    }
     return Result<Vault>::ok(std::move(vault));
 }
 
@@ -179,6 +244,29 @@ inline Result<std::string> encode_vault(const Vault& vault) {
         object.emplace_back("at", JsonValue(dose.at.seconds));
         doses.emplace_back(std::move(object));
     }
+    JsonValue::Array labs;
+    for (std::size_t i = 0; i < vault.labs.size(); ++i) {
+        const LabResult& lab = vault.labs[i];
+        const Status lab_status = validate_lab_result(lab);
+        if (!lab_status.ok()) {
+            return Result<std::string>::err(lab_status.error().code, lab_status.error().message);
+        }
+        if (lab.id > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+            return Result<std::string>::err(ErrorCode::out_of_range, "lab id exceeds JSON integer range");
+        }
+        for (std::size_t j = 0; j < i; ++j) {
+            if (vault.labs[j].id == lab.id) {
+                return Result<std::string>::err(ErrorCode::invalid_argument, "duplicate lab id");
+            }
+        }
+        JsonValue::Object object;
+        object.emplace_back("id", JsonValue(static_cast<std::int64_t>(lab.id)));
+        object.emplace_back("analyte", JsonValue(std::string(to_string(lab.analyte))));
+        object.emplace_back("value_hundredths", JsonValue(lab.value_hundredths));
+        object.emplace_back("unit", JsonValue(lab.unit));
+        object.emplace_back("at", JsonValue(lab.at.seconds));
+        labs.emplace_back(std::move(object));
+    }
     JsonValue::Object profile_object;
     profile_object.emplace_back("direction", JsonValue(std::string(to_string(vault.profile.direction))));
     profile_object.emplace_back("age_years", JsonValue(static_cast<std::int64_t>(vault.profile.age_years)));
@@ -188,6 +276,7 @@ inline Result<std::string> encode_vault(const Vault& vault) {
     root.emplace_back("schema", JsonValue(kVaultSchema));
     root.emplace_back("profile", JsonValue(std::move(profile_object)));
     root.emplace_back("doses", JsonValue(std::move(doses)));
+    root.emplace_back("labs", JsonValue(std::move(labs)));
     return write_json(JsonValue(std::move(root)));
 }
 
