@@ -4,10 +4,10 @@ This directory is the durable source of truth for the project across sessions.
 It was started on 2026-12-31, when the repository contained only `README.md`
 and the BSD-3-Clause `LICENSE`.
 
-**Status:** 0.0.2 private vault and key init implemented on branch
-`0.0.2-private-vault` (four storage modes, migration, destructive duress
-wipe). Later milestones remain planned; unresolved decisions are tracked in
-[`open-questions.md`](open-questions.md).
+**Status:** 0.0.3 labs and calibration implemented on branch
+`0.0.3-labs-calibration` (vault schema 2, lab entry, forecast overlay,
+bounded read-only calibration). Later milestones remain planned; unresolved
+decisions are tracked in [`open-questions.md`](open-questions.md).
 
 ## Reading order
 
@@ -27,6 +27,8 @@ wipe). Later milestones remain planned; unresolved decisions are tracked in
    the first release.
 8. [`plans/0.0.2.md`](plans/0.0.2.md) — task-by-task implementation plan for
    private vaults and key init.
+9. [`plans/0.0.3.md`](plans/0.0.3.md) — task-by-task implementation plan for
+   labs and bounded calibration.
 
 ## Non-negotiable invariants
 
@@ -75,7 +77,7 @@ wipe). Later milestones remain planned; unresolved decisions are tracked in
 | Planning baseline | Draft for review | This directory |
 | 0.0.1 core CLI slice | Complete 2026-12-31 | `tools/verify.sh` passed (debug, release, ASan/UBSan); MinGW cross-build produced `hrt.exe`; no floats scan clean; see [`plans/0.0.1.md`](plans/0.0.1.md) |
 | 0.0.2 private vault and key init | Complete 2026-12-31 | Four storage modes, migration, duress wipe; Linux debug/release/ASan+UBSan and MinGW cross-build verified |
-| 0.0.3 labs and calibration | Provisional | Design needed before implementation |
+| 0.0.3 labs and calibration | Complete 2027-01-01 | Vault schema 2 labs, exact units, forecast overlay, read-only bounded calibration (`exposure`, `exposure-ke`), fixed-point grid and refusal checks; `tools/verify.sh` passed debug (521.71s), release (112.56s), ASan/UBSan (1489.42s); no-floats scan clean; see [`plans/0.0.3.md`](plans/0.0.3.md) |
 | 0.0.4 journal | Provisional | |
 | 0.0.5 broad drug catalog | Provisional | |
 | 0.0.6 embedded guides | Provisional | OpSec, physiology, labs/bone density |
@@ -97,3 +99,4 @@ wipe). Later milestones remain planned; unresolved decisions are tracked in
 | `open-questions.md` | Unresolved decisions with proposed defaults |
 | `plans/0.0.1.md` | Granular TDD implementation plan for 0.0.1 |
 | `plans/0.0.2.md` | Granular TDD implementation plan for 0.0.2 |
+| `plans/0.0.3.md` | Granular TDD implementation plan for 0.0.3 |
