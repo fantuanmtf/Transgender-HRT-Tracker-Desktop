@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(hrt VERSION 0.0.1 LANGUAGES C CXX)
+project(hrt VERSION 0.0.2 LANGUAGES C CXX)
 
 option(HRT_SANITIZE "Enable address and undefined-behavior sanitizers" OFF)
 
@@ -80,6 +80,7 @@ if(BUILD_TESTING)
         tests/unit/crypto/aes_gcm_test.cpp
         tests/integration/cli_test.cpp
         tests/integration/key_cli_test.cpp
+        tests/integration/migrate_cli_test.cpp
     )
     target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     target_compile_definitions(hrt_tests PRIVATE HRT_CLI_PATH="$<TARGET_FILE:hrt_cli>")

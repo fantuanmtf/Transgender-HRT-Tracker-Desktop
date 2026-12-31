@@ -1,137 +1,178 @@
-# Transgender HRT Tracker Desktop
+# hrt
 
-`hrt` is a local-first, harm-reduction hormone tracker with a deterministic
-pharmacokinetic (PK) model built from published medical literature. Version
-0.0.1 is the first plaintext command-line core slice; the Qt desktop front end
-and encrypted vaults come later.
+`hrt` is a local-first hormone therapy tracking and pharmacokinetic (PK)
+forecasting command-line tool for transfeminine and transmasculine users.
 
-**This software is not medical advice and is not a substitute for a clinician.**
-The app never recommends a dose, never diagnoses, and never tells anyone to
-start, stop, or change prescribed medication. With hormonal therapy, work with
-a qualified clinician and discuss laboratory monitoring and bone health.
+> **Medical disclaimer:** hrt is a harm-reduction and record-keeping tool, not
+> a medical device or a prescribing guide. Model forecasts are estimates, not
+> lab results. Do not start, stop, or change any medication based on this
+> output; talk to a qualified clinician. The app never diagnoses, never
+> recommends a dose, and does not recommend DIY HRT.
 
-## What 0.0.1 includes
+Every forecast ends with:
+`Model estimate only. Not medical advice. Do not change your prescribed dose based on this output.`
 
-- A profile (`feminizing` or `masculinizing`, age, height, weight) stored for
-  future use; 0.0.1 does not apply covariate adjustments.
-- A small dose journal with one-off and bounded repeating entries.
-- Deterministic forecasts for three routes only:
-  - oral estradiol;
-  - sublingual estradiol, with a documented 60-minute hold assumption;
-  - intramuscular testosterone cypionate (dose recorded as the ester).
-- Fixed-point integer arithmetic throughout; concentrations are always shown as
-  `xxx.xx pg/mL`. There is no floating-point calculation.
-- No per-drug dose ceiling. A stored dose is evaluated as recorded. If the
-  fixed-point result exceeds its representable range, it is shown as
-  `2147483648.00 pg/mL [capped]` so saturation is never silent.
-- A plaintext JSON vault (schema 1) with only `profile` and `doses`, written
-  atomically with owner-only permissions on POSIX.
-- `hrt issue`, which prints the project's GitHub issue URL.
+## What 0.0.2 includes
 
-## What 0.0.1 does not include yet
+- A header-only C++20 core library under `include/hrt/` and a thin `hrt` CLI.
+- Local plaintext storage and four `hrt key init` protection modes:
+  1. **Own AES+RSA hybrid** — own C11 crypto: AES-256-GCM payload, RSA-4096-OAEP-SHA-256 key wrapping, SHA-256/512, HMAC, PBKDF2-HMAC-SHA-256 (600,000 iterations), OS CSPRNG, and secure wipe helpers. No external crypto library is linked in this mode.
+  2. **Plaintext** — raw schema-1 JSON with an explicit warning and confirmation.
+  3. **GnuPG PQC** — system `gpg` with an existing PQC-capable recipient key, forced through `--require-pqc-encryption`; fails closed if PQC is unavailable.
+  4. **OpenSSL CMS** — system `openssl` authenticated CMS AES-256-GCM (`AuthEnvelopedData`), using a dedicated passphrase-protected RSA key and certificate stored in the vault metadata; runtime-probed and fail-closed.
+- A destructive **duress password** for modes where `hrt` handles the password (modes 1 and 4). It wipes the hrt vault store instead of opening the vault. There is no decoy vault.
+- Explicit migration between storage modes with confirmation, temporary write and verification, and a backup file.
+- Profile (direction, age, height, weight), dose records, bounded repeating schedule expansion, and plaintext/sealed vaults using atomic saves with owner-only permissions.
+- Evidence-backed forecasts for oral estradiol, sublingual estradiol (60-minute hold workflow), and intramuscular testosterone cypionate, with sources in `docs/pk/`.
+- Fixed-point Q32.32 arithmetic and integer hundredths of `pg/mL`; no floating point. There is no per-drug dose ceiling; extreme values saturate and are visibly marked `[capped]`.
+- CLI commands: `version`, `init`, `key init`, `key migrate`, `profile show`, `drugs`, `drug show`, `dose add/list/remove`, `forecast`, `issue`.
 
-There is **no encryption, no password or key setup, no duress-wipe feature,
-no journal notes, no laboratory import or calibration, no GnuPG or OpenSSL
-integration, no other drugs, no embedded guides, and no GUI or translations**
-in 0.0.1. The 0.0.1 vault is **plaintext**: anyone who can read the file can
-read the health data. Keep it on a trusted, access-controlled computer and do
-not put it in cloud storage or version control.
+## Not included yet
 
-## Build
+There is no journal, lab entry or calibration, broader drug catalog, embedded
+guide content, interactive entropy ceremony, password-change/re-wrap command,
+Qt GUI, or translation in 0.0.2. GnuPG mode does not create or manage keys and
+does not offer the hrt duress wipe because the GnuPG passphrase is handled by
+`gpg-agent`/pinentry. OpenSSL mode uses the system tool, not a linked library.
 
-Prerequisites:
+## Storage modes and operations
 
-- CMake 3.25 or newer;
-- a C++20 compiler (GCC 11+ or Clang 14+);
-- on Windows, an optional MinGW-w64 cross toolchain (`x86_64-w64-mingw32-g++`)
-  for cross-compiling from Linux.
+Choose a mode when creating a vault:
 
-Linux debug build and tests:
+```sh
+hrt --vault ./my.vault key init \
+  --direction feminizing --age 28 --height-cm 170.0 --weight-kg 65.000
+```
 
-```bash
+The command prints the four choices. Mode 1 and mode 4 prompt for a password
+(no echo on a terminal), a confirmation, and an optional duress password.
+Mode 2 prints a plaintext warning and requires typing `yes`. Mode 3 asks for
+the fingerprint of an existing PQC-capable GnuPG recipient key. New vaults are
+never created over an existing file.
+
+Commands that read a sealed vault prompt for the password once per
+invocation. Saves reuse the opened session and do not ask again. A wrong
+password or damaged sealed vault fails closed with a non-sensitive error and
+leaves the existing file unchanged. Default paths are
+`$XDG_DATA_HOME/hrt/vault.json` (or `$HOME/.local/share/hrt/vault.json`) on
+Linux and `%LOCALAPPDATA%\hrt\vault.json` on Windows; `--vault PATH` overrides
+them.
+
+### GnuPG PQC diagnostics
+
+Mode 3 requires a `gpg` installation that supports PQC and an existing
+PQC-capable recipient key. hrt validates the fingerprint by trial encryption
+with `--require-pqc-encryption`; missing GnuPG, a missing/revoked recipient,
+or a non-PQC key fails with a specific error. hrt does not silently generate
+keys or fall back to classical or own encryption. GnuPG handles its own
+passphrase and duress is not available in this mode.
+
+### OpenSSL CMS diagnostics
+
+Mode 4 requires an `openssl` installation that can encrypt and decrypt CMS
+AuthEnvelopedData with AES-256-GCM. The capability is probed at runtime; if it
+fails, hrt refuses the operation. hrt never falls back to `openssl enc` or an
+unauthenticated mode. Password material is passed to temporary files/tools
+without using the shell or command-line arguments, and private temporary
+directories are cleaned up on success and failure.
+
+### Destructive duress password
+
+In modes 1 and 4, entering the duress password triggers a best-effort wipe of
+the hrt vault store: the primary vault file and hrt-created sibling temporary
+and backup files are overwritten with CSPRNG bytes, flushed, truncated,
+renamed, and unlinked. If overwrite is impossible, hrt falls back to
+truncating and unlinking (quick format). If both fail, it reports a
+non-sensitive failure rather than claiming success. No files outside the hrt
+vault store are touched, and no whole disk is formatted.
+
+This is destructive by design and **not plausible deniability**. Triggering it
+does not open or display the vault, and it returns an unlock-style failure.
+It is not a physical-erasure guarantee: SSD wear levelling, copy-on-write
+filesystems, filesystem journaling, snapshots, backups, swap/hibernation, and
+cloud sync may retain copies. An attacker who already copied the vault keeps
+that copy. A lost password means the data cannot be recovered.
+
+### Migrating a vault
+
+Migration is explicit and never happens silently:
+
+```sh
+hrt --vault ./my.vault key migrate --to own
+hrt --vault ./my.vault key migrate --to plaintext
+hrt --vault ./my.vault key migrate --to gpg
+hrt --vault ./my.vault key migrate --to openssl
+```
+
+The command opens the current vault, rejects migrating to its current mode,
+collects the target password/duress or GnuPG fingerprint as needed, and asks
+for exact `yes` confirmation. It writes a temporary sibling, re-opens and
+verifies it, saves the previous vault as `<vault>.bak`, and only then replaces
+the target. Plaintext migration prints a warning. Secrets are wiped from
+short-lived buffers where possible; OS swap and hibernation are outside the
+app's control.
+
+## Build and test
+
+Requires CMake >= 3.25 and a C++20/C11 compiler. No third-party runtime or test
+libraries are linked in own mode; GnuPG and OpenSSL modes use externally
+installed `gpg` and `openssl` executables.
+
+```sh
 cmake --preset linux-debug
 cmake --build --preset linux-debug
 ctest --preset linux-debug --output-on-failure
+
+bash tools/verify.sh   # debug, release, ASan+UBSan
 ```
 
-Release and sanitizer builds:
+Windows cross-compilation uses the MinGW preset:
 
-```bash
-cmake --preset linux-release && cmake --build --preset linux-release
-ctest --preset linux-release --output-on-failure
-
-cmake --preset linux-asan-ubsan && cmake --build --preset linux-asan-ubsan
-ctest --preset linux-asan-ubsan --output-on-failure
-```
-
-`tools/verify.sh` runs the three Linux verification cycles and stops on the
-first failure.
-
-Windows cross-compile from Linux (install `g++-mingw-w64-x86-64` first):
-
-```bash
+```sh
 cmake --preset windows-mingw-release
 cmake --build --preset windows-mingw-release
-file build/windows-mingw-release/hrt.exe
 ```
 
-The Windows build is also checked by `.github/workflows/ci.yml`.
+CI runs the Linux debug/release/sanitizer matrix and the MinGW cross-build.
 
-## Quickstart (plaintext temporary vault)
+## Quickstart
 
-```bash
-cmake --build --preset linux-debug
-alias hrt="$PWD/build/linux-debug/hrt"
-
-hrt version
-hrt --vault /tmp/hrt-demo.json init \
+```sh
+# Build first (see above), then use a temporary vault path for a try-out.
+hrt --vault /tmp/hrt-demo.vault key init \
   --direction feminizing --age 28 --height-cm 170.0 --weight-kg 65.000
-hrt --vault /tmp/hrt-demo.json profile show
-hrt drugs
-hrt drug show estradiol_sublingual
-hrt --vault /tmp/hrt-demo.json dose add \
+# Choose 2 for a disposable plaintext demo, or 1 for an encrypted vault.
+
+hrt --vault /tmp/hrt-demo.vault profile show
+hrt --vault /tmp/hrt-demo.vault drugs
+hrt --vault /tmp/hrt-demo.vault drug show estradiol_sublingual
+hrt --vault /tmp/hrt-demo.vault dose add \
   --drug estradiol_oral --mg 2 --at 2026-01-01T00:00:00Z
-hrt --vault /tmp/hrt-demo.json dose add \
-  --drug estradiol_sublingual --mg 2 --at 2026-01-02T00:00:00Z
-hrt --vault /tmp/hrt-demo.json dose list
-hrt --vault /tmp/hrt-demo.json forecast \
-  --from 2026-01-01T00:00:00Z --to 2026-01-03T00:00:00Z --step 12h
-hrt --vault /tmp/hrt-demo.json dose remove 1
-hrt issue
+hrt --vault /tmp/hrt-demo.vault dose list
+hrt --vault /tmp/hrt-demo.vault forecast \
+  --from 2026-01-01T00:00:00Z --to 2026-01-02T00:00:00Z --step 6h
+
+# For encrypted modes (1, 3, or 4), enter the password when prompted.
 ```
 
-Without `--vault`, the default path is
-`$XDG_DATA_HOME/hrt/vault.json` (or `$HOME/.local/share/hrt/vault.json`) on
-POSIX and `%LOCALAPPDATA%\hrt\vault.json` on Windows. In 0.0.1 that file is
-plaintext JSON and contains no decimal numbers.
-
-Every forecast prints:
-
-```text
-Model estimate only. Not medical advice. Do not change your prescribed dose based on this output.
-```
+`hrt issue` prints the GitHub issues URL:
+`https://github.com/fantuanmtf/Transgender-HRT-Tracker-Desktop/issues`.
 
 ## Project documents
 
-- [`docs/plan/product.md`](docs/plan/product.md) — scope, users, safety rules
-- [`docs/plan/architecture.md`](docs/plan/architecture.md) — module boundaries and numeric policy
-- [`docs/plan/pk-model.md`](docs/plan/pk-model.md) — PK equations, evidence rules, coverage plan
-- [`docs/plan/data-and-crypto.md`](docs/plan/data-and-crypto.md) — vault schema and future encryption design
-- [`docs/plan/roadmap.md`](docs/plan/roadmap.md) — 0.0.1 through 0.0.9, public issue gate, RC, and Qt track
-- [`docs/plan/open-questions.md`](docs/plan/open-questions.md) — open and resolved decisions
-- [`docs/pk/README.md`](docs/pk/README.md) — shared PK method and evidence-saturation rules
-- [`docs/pk/estradiol_oral.md`](docs/pk/estradiol_oral.md), [`docs/pk/estradiol_sublingual.md`](docs/pk/estradiol_sublingual.md), [`docs/pk/testosterone_cypionate_im.md`](docs/pk/testosterone_cypionate_im.md) — cited parameter evidence
+- [`docs/plan/product.md`](docs/plan/product.md) — scope, safety rules, non-goals.
+- [`docs/plan/architecture.md`](docs/plan/architecture.md) — layout, layers, numeric policy.
+- [`docs/plan/pk-model.md`](docs/plan/pk-model.md) — PK equations, evidence rules, drug coverage.
+- [`docs/plan/data-and-crypto.md`](docs/plan/data-and-crypto.md) — vault modes, duress, threat model.
+- [`docs/pk/`](docs/pk/README.md) — 0.0.1 model evidence and parameters.
+- [`docs/plan/roadmap.md`](docs/plan/roadmap.md) — milestones 0.0.1 through 0.0.9, public use, five-issue gate, RC branch, and later Qt track.
+- [`docs/plan/open-questions.md`](docs/plan/open-questions.md) — decisions and remaining questions.
+- [`docs/plan/plans/0.0.2.md`](docs/plan/plans/0.0.2.md) — 0.0.2 implementation plan.
 
-## Roadmap summary
-
-0.0.1 is the plaintext core CLI. Later milestones add encrypted vaults with
-the planned four-mode `key init` (owned AES+RSA hybrid, plaintext, system
-GnuPG PQC, system OpenSSL CMS), destructive duress wipe, laboratory fitting,
-journal entries, broader drug coverage, embedded physiology/OpSec/clinic
-guides, and hardening through 0.0.9. After public 0.0.9 use and five triaged
-issues, work moves to an RC branch; Qt is a later front-end track. See
-[`docs/plan/roadmap.md`](docs/plan/roadmap.md).
+0.0.2 completes the private-vault/key-init milestone. Later milestones add
+labs and bounded calibration, journal, broader drug coverage, embedded guides,
+hardening, and eventually the Qt desktop front-end.
 
 ## License
 
-BSD-3-Clause; see [`LICENSE`](LICENSE).
+BSD-3-Clause. See [`LICENSE`](LICENSE).

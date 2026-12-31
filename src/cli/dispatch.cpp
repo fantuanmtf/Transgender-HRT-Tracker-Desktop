@@ -125,6 +125,12 @@ int run(int argc, char** argv) {
         return cmd_init(args, ctx);
     }
     if (command == "key") {
+        if (!rest.empty() && rest[0] == "migrate") {
+            constexpr FlagSpec specs[] = {{"to", true}};
+            CliArgs args;
+            if (!parse_for(tail(rest, 1), specs, args, ctx)) return 2;
+            return cmd_key_migrate(args, ctx);
+        }
         if (rest.empty() || rest[0] != "init") {
             return usage_error(ctx,
                 "usage: hrt key init --direction <feminizing|masculinizing> --age <years> "
