@@ -40,6 +40,7 @@ add_executable(hrt_cli
     src/cli/commands/issue.cpp
     src/cli/render/text_format.cpp
     src/cli/render/forecast_table.cpp
+    src/cli/render/lab_overlay_table.cpp
     src/cli/render/lab_table.cpp
 )
 target_include_directories(hrt_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/cli")
@@ -66,6 +67,7 @@ if(BUILD_TESTING)
         tests/unit/pk/analyte_predictor_test.cpp
         tests/unit/drugs/catalog_test.cpp
         tests/unit/app/forecast_test.cpp
+        tests/unit/app/lab_overlay_test.cpp
         tests/unit/store/json_test.cpp
         tests/unit/store/vault_codec_test.cpp
         tests/unit/store/vault_io_test.cpp

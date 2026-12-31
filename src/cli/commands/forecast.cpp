@@ -4,11 +4,13 @@
 #include <string_view>
 
 #include "hrt/app/forecast.h"
+#include "hrt/app/lab_overlay.h"
 #include "hrt/app/vault_session.h"
 #include "hrt/base/time.h"
 #include "hrt/drugs/catalog.h"
 #include "io/password.h"
 #include "render/forecast_table.h"
+#include "render/lab_overlay_table.h"
 
 namespace hrt::cli {
 namespace {
@@ -49,6 +51,14 @@ int cmd_forecast(const CliArgs& args, CliContext& ctx) {
         return report_error(ctx, error);
     }
     print_forecast_table(ctx.out, rows.value());
+    const auto overlay =
+        build_lab_overlay(session.value().vault.doses, all_drugs(),
+                          session.value().vault.labs, from.value(), to.value());
+    if (!overlay.ok()) return report_error(ctx, overlay.error());
+    if (!overlay.value().empty()) {
+        ctx.out << '\n';
+        print_lab_overlay_table(ctx.out, overlay.value());
+    }
     ctx.out << "Model estimate only. Not medical advice. Do not change your prescribed dose based on this output.\n";
     return 0;
 }
