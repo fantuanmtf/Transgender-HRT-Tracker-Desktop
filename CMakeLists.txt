@@ -69,6 +69,7 @@ if(BUILD_TESTING)
         tests/unit/fit/objective_test.cpp
         tests/unit/fit/posterior_test.cpp
         tests/unit/fit/methods_test.cpp
+        tests/unit/app/calibration_test.cpp
         tests/unit/drugs/catalog_test.cpp
         tests/unit/app/forecast_test.cpp
         tests/unit/app/lab_overlay_test.cpp
