@@ -1,0 +1,66 @@
+cmake_minimum_required(VERSION 3.25)
+project(hrt VERSION 0.0.1 LANGUAGES C CXX)
+
+option(HRT_SANITIZE "Enable address and undefined-behavior sanitizers" OFF)
+
+set(HRT_WARNINGS "")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set(HRT_WARNINGS -Wall -Wextra -Wpedantic -Wconversion)
+endif()
+
+set(HRT_SANITIZER_FLAGS "")
+if(HRT_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set(HRT_SANITIZER_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer)
+endif()
+
+add_library(hrt INTERFACE)
+target_include_directories(hrt INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(hrt INTERFACE cxx_std_20)
+
+add_executable(hrt_cli
+    src/cli/main.cpp
+    src/cli/dispatch.cpp
+    src/cli/args.cpp
+    src/cli/commands/version.cpp
+    src/cli/commands/init.cpp
+    src/cli/commands/profile.cpp
+    src/cli/commands/drugs.cpp
+    src/cli/commands/dose.cpp
+    src/cli/commands/forecast.cpp
+    src/cli/commands/issue.cpp
+    src/cli/render/text_format.cpp
+    src/cli/render/forecast_table.cpp
+)
+target_include_directories(hrt_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/cli")
+target_link_libraries(hrt_cli PRIVATE hrt)
+target_compile_options(hrt_cli PRIVATE ${HRT_WARNINGS} ${HRT_SANITIZER_FLAGS})
+target_link_options(hrt_cli PRIVATE ${HRT_SANITIZER_FLAGS})
+set_target_properties(hrt_cli PROPERTIES OUTPUT_NAME hrt)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(hrt_tests
+        tests/test_main.cpp
+        tests/unit/version_test.cpp
+        tests/unit/base/fp_test.cpp
+        tests/unit/base/fp_exp_test.cpp
+        tests/unit/base/decimal_test.cpp
+        tests/unit/base/pgml_test.cpp
+        tests/unit/base/time_test.cpp
+        tests/unit/model/profile_test.cpp
+        tests/unit/model/schedule_test.cpp
+        tests/unit/pk/bateman_test.cpp
+        tests/unit/drugs/catalog_test.cpp
+        tests/unit/app/forecast_test.cpp
+        tests/unit/store/json_test.cpp
+        tests/unit/store/vault_codec_test.cpp
+        tests/unit/store/vault_io_test.cpp
+        tests/integration/cli_test.cpp
+    )
+    target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+    target_compile_definitions(hrt_tests PRIVATE HRT_CLI_PATH="$<TARGET_FILE:hrt_cli>")
+    target_link_libraries(hrt_tests PRIVATE hrt)
+    target_compile_options(hrt_tests PRIVATE ${HRT_WARNINGS} ${HRT_SANITIZER_FLAGS})
+    target_link_options(hrt_tests PRIVATE ${HRT_SANITIZER_FLAGS})
+    add_test(NAME hrt_tests COMMAND hrt_tests)
+endif()
