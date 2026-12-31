@@ -27,6 +27,14 @@ No model parameters are defined and no concentration or effect curve is produced
 - Formulations, strengths, application sites, and generic products can differ; do not transfer a model from another product.
 - See the shared PK/PD documentation for future evidence-gated modelling.
 
+## Validation
+
+Not applicable; no concentration or effect model is defined for this tracked-only entry.
+
+## Covariates
+
+None applied; no model is defined.
+
 ## Safety
 
 Use only as prescribed and discuss adverse effects, interactions, and monitoring with a clinician. This app is not medical advice and does not recommend dose changes.

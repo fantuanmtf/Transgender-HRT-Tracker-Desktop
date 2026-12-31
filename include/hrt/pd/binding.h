@@ -77,7 +77,7 @@ inline Result<FreeBioHormone> free_bioavailable_e2(Fp total_pg_ml,
     Fp low = Fp::zero();
     Fp high = total_pg_ml;
     for (int i = 0; i < 80; ++i) {
-        const Fp mid = sat_mul(sat_add(low, high), Fp::from_ratio(1, 2));
+        const Fp mid = sat_add(low, sat_mul(sat_sub(high, low), Fp::from_ratio(1, 2)));
         const Fp value = total_of_free(mid);
         if (value.raw == Fp::max().raw || value > total_pg_ml) {
             high = mid;

@@ -136,9 +136,9 @@ public:
         std::stable_sort(order.begin(), order.end(),
                          [](const auto& a, const auto& b) { return a.first < b.first; });
 
-        double cursor = t0_seconds_;
-        double hpg_r = 1.0;
-        double shbg = 40.0;
+        double grid_cursor = t0_seconds_;
+        double grid_hpg_r = 1.0;
+        double grid_shbg = 40.0;
         const auto aa_factor = [&](double t) {
             return (has_aa && t >= aa_start_seconds) ? aa : 1.0;
         };
@@ -146,34 +146,33 @@ public:
             const double base = gonadectomy_floor_ ? 200.0 : baseline_pg_ml_ * r;
             return base * aa_factor(t);
         };
-        const auto advance_to = [&](double target) {
-            while (cursor < target) {
-                const double end = std::min(cursor + 3600.0, target);
-                const double dt = end - cursor;
-                if (dt <= 0.0) break;
-                const double e2 = standard_level(Analyte::estradiol, cursor, 1.0);
-                const double t_exo = standard_level(Analyte::testosterone, cursor, k_scale);
-                const double oral = route_level(oral_estradiol_, cursor);
-                const double parenteral = route_level(parenteral_estradiol_, cursor);
-                const double effective_e2 = e2 * rho;
-                const double t_total_start = t_exo + endogenous_t(cursor, hpg_r);
-                const double hpg_target = 1.0 - 0.95 * effective_e2 / (50.0 + effective_e2);
-                hpg_r = hpg_target + (hpg_r - hpg_target) * std::exp(-dt / 86400.0);
-
-                const double u_o = oral * rho / 75.0;
-                const double u_p = parenteral * rho / 500.0;
-                const double rise = (3.0 * u_o + 2.0 * u_p) / (1.0 + u_o + u_p);
-                const double t_ratio = t_total_start / 6000.0;
-                const double t_factor = 1.0 - 0.4 * t_ratio / (1.0 + t_ratio);
-                const double shbg_target = 40.0 * (1.0 + rise) * t_factor;
-                shbg = shbg_target + (shbg - shbg_target) * std::exp(-std::log(2.0) * dt / 604800.0);
-                cursor = end;
-            }
+        const auto step_state = [&](double& r, double& shbg, double start, double dt) {
+            const double e2 = standard_level(Analyte::estradiol, start, 1.0);
+            const double t_exo = standard_level(Analyte::testosterone, start, k_scale);
+            const double oral = route_level(oral_estradiol_, start);
+            const double parenteral = route_level(parenteral_estradiol_, start);
+            const double effective_e2 = e2 * rho;
+            const double t_total_start = t_exo + endogenous_t(start, r);
+            const double hpg_target = 1.0 - 0.95 * effective_e2 / (50.0 + effective_e2);
+            r = hpg_target + (r - hpg_target) * std::exp(-dt / 86400.0);
+            const double u_o = oral * rho / 75.0;
+            const double u_p = parenteral * rho / 500.0;
+            const double rise = (3.0 * u_o + 2.0 * u_p) / (1.0 + u_o + u_p);
+            const double t_ratio = t_total_start / 6000.0;
+            const double t_factor = 1.0 - 0.4 * t_ratio / (1.0 + t_ratio);
+            const double target = 40.0 * (1.0 + rise) * t_factor;
+            shbg = target + (shbg - target) * std::exp(-std::log(2.0) * dt / 604800.0);
         };
 
         for (const auto& entry : order) {
             const double t = entry.first;
-            if (t > cursor) advance_to(t);
+            while (grid_cursor + 3600.0 <= t) {
+                step_state(grid_hpg_r, grid_shbg, grid_cursor, 3600.0);
+                grid_cursor += 3600.0;
+            }
+            double hpg_r = grid_hpg_r;
+            double shbg = grid_shbg;
+            if (t > grid_cursor) step_state(hpg_r, shbg, grid_cursor, t - grid_cursor);
             const double t_exo = standard_level(Analyte::testosterone, t, k_scale);
             const double total = (t_exo + endogenous_t(t, hpg_r)) * s_scale;
             if (!std::isfinite(total) || total <= 0.0) return false;

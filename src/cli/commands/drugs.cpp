@@ -63,8 +63,8 @@ int cmd_drug_show(const CliArgs& args, CliContext& ctx) {
         ctx.out << "safety: " << drug->safety_note << "\n";
     }
     if (drug->hold_minutes != 0) ctx.out << "hold minutes: " << drug->hold_minutes << "\n";
-    ctx.out << "covariates: No covariate effect is applied; age, height, and weight are "
-               "stored only.\n";
+    ctx.out << "covariates: Age is used only by opt-in `forecast --pd` baseline; height and "
+               "weight are stored only.\n";
     ctx.out << "evidence: " << drug->evidence_doc << "\n";
     return 0;
 }

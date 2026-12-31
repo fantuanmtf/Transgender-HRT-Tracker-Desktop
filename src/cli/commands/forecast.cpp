@@ -93,6 +93,9 @@ int cmd_forecast(const CliArgs& args, CliContext& ctx) {
         if (pd.value().age_extrapolated) {
             ctx.out << "Warning: age baseline testosterone extrapolated outside 6.5-18.5 years.\n";
         }
+        if (pd.value().baseline_from_profile) {
+            ctx.out << "PD baseline testosterone: profile override.\n";
+        }
         ctx.out << '\n';
         print_pd_table(ctx.out, pd.value().rows);
         ctx.out << "PD notes: population rho=1; antiandrogen effects are not predicted "

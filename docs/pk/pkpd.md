@@ -108,7 +108,7 @@ bioavailable E2 = `free * (1 + K_alb * [Alb])`.
 - `bioavailable_T = free_T * (1 + albFactor)`.
 - Convert free/bioavailable nmol/L back to pg/mL with `x 28.84 x 10`.
 
-Fixed-point square root uses integer Newton iteration. Test values are
+Fixed-point square root uses binary digit-by-digit integer sqrt. Test values are
 compared with analytic expectations within fixed-point rounding tolerance.
 
 ## CLI and warnings

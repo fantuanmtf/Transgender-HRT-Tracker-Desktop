@@ -146,6 +146,10 @@ void print_calibration_report(std::ostream& out, const CalibrationOutcome& outco
             out << "Factor intervals are marginal, not joint.\n";
         }
     } else {
+        if (!outcome.notes.empty()) {
+            out << "Notes:\n";
+            for (const std::string& note : outcome.notes) out << "  " << note << '\n';
+        }
         out << "Uncertainty: intervals are model-based 90% marginal credible intervals from the "
                "fixed log2 grid; they are not clinical confidence intervals.\n";
         if (outcome.accepted && outcome.factors.size() > 1) {

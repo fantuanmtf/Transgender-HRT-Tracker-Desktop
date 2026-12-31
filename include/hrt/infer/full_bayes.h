@@ -188,15 +188,22 @@ inline MethodOutcome evaluate_full_bayes(const InferenceProblem& problem,
         g0[s] = field_at(0.0, s);
     }
 
+    bool have_cached_p0 = false;
+    double cached_rho = 0.0;
+    double cached_aa = 0.0;
+    Vector cached_p0;
     auto base_p0 = [&](const Vector& theta, Vector& p0) -> bool {
         if (!options.fit_rho && !options.fit_aa) {
             p0 = g0;
             return true;
         }
-        Vector theta0 = parameter_with(
-            0.0, 0.0,
-            options.fit_rho ? theta[rho_index] : 0.0,
-            options.fit_aa ? theta[aa_index] : 0.0);
+        const double rho = options.fit_rho ? theta[rho_index] : 0.0;
+        const double aa = options.fit_aa ? theta[aa_index] : 0.0;
+        if (have_cached_p0 && rho == cached_rho && aa == cached_aa) {
+            p0 = cached_p0;
+            return true;
+        }
+        Vector theta0 = parameter_with(0.0, 0.0, rho, aa);
         p0.assign(sample_count, -std::numeric_limits<double>::infinity());
         if (!problem.log_predict(theta0.data(), dim, sample_times.data(),
                                  sample_count, p0.data())) {
@@ -205,6 +212,10 @@ inline MethodOutcome evaluate_full_bayes(const InferenceProblem& problem,
         for (std::size_t s = 0; s < sample_count; ++s) {
             if (!finite_value(p0[s])) return false;
         }
+        cached_rho = rho;
+        cached_aa = aa;
+        cached_p0 = p0;
+        have_cached_p0 = true;
         return true;
     };
 
@@ -257,7 +268,7 @@ inline MethodOutcome evaluate_full_bayes(const InferenceProblem& problem,
 
     auto evaluate_objective_data =
         [&](const ObjectiveData& data, const Vector& theta, Vector& y_out,
-            Vector& sigma_out, Matrix& inv_cov_out) -> double {
+            Vector& sigma_out, Matrix& inv_cov_out, bool need_inv) -> double {
         Vector p0;
         if (!base_p0(theta, p0)) return std::numeric_limits<double>::infinity();
         const double log_s = theta[0];
@@ -313,7 +324,9 @@ inline MethodOutcome evaluate_full_bayes(const InferenceProblem& problem,
 
         y_out = std::move(y);
         sigma_out = std::move(sigma);
-        if (!invert_matrix(covariance, inv_cov_out)) return std::numeric_limits<double>::infinity();
+        if (need_inv && !invert_matrix(covariance, inv_cov_out)) {
+            return std::numeric_limits<double>::infinity();
+        }
         return j;
     };
 
@@ -342,7 +355,7 @@ inline MethodOutcome evaluate_full_bayes(const InferenceProblem& problem,
             Vector y;
             Vector sigma;
             Matrix inv_cov;
-            return evaluate_objective_data(data, theta, y, sigma, inv_cov);
+            return evaluate_objective_data(data, theta, y, sigma, inv_cov, false);
         };
         OptimizationResult best;
         for (std::size_t knot : start_knots) {
@@ -381,7 +394,7 @@ inline MethodOutcome evaluate_full_bayes(const InferenceProblem& problem,
         Vector sigma;
         Matrix inv_cov;
         const double check =
-            evaluate_objective_data(data, best.x, y, sigma, inv_cov);
+            evaluate_objective_data(data, best.x, y, sigma, inv_cov, true);
         if (!finite_value(check)) {
             fitted.push_back(std::move(hypothesis));
             continue;

@@ -74,33 +74,30 @@ inline bool solve_linear(Matrix a, Vector b, Vector& x) {
     return true;
 }
 
-// Returns log(det(A)) or -inf when singular/invalid.
-inline double logdet_matrix(Matrix a) {
+// Returns log(det(A)) or -inf when singular/non-SPD/invalid.
+inline double logdet_matrix(const Matrix& a) {
     const std::size_t n = a.size();
-    double logdet = 0.0;
     for (std::size_t i = 0; i < n; ++i) {
         if (a[i].size() != n) return -INFINITY;
-    }
-    for (std::size_t col = 0; col < n; ++col) {
-        std::size_t pivot = col;
-        double best = std::fabs(a[col][col]);
-        for (std::size_t row = col + 1; row < n; ++row) {
-            const double value = std::fabs(a[row][col]);
-            if (value > best) {
-                best = value;
-                pivot = row;
+        for (std::size_t j = 0; j < n; ++j) {
+            if (!std::isfinite(a[i][j])) return -INFINITY;
+            if (std::fabs(a[i][j] - a[j][i]) > 1e-10 * (1.0 + std::fabs(a[i][j]))) {
+                return -INFINITY;
             }
         }
-        if (!(best > 1e-14) || !std::isfinite(best)) return -INFINITY;
-        if (pivot != col) std::swap(a[pivot], a[col]);
-        const double diag = a[col][col];
-        if (diag <= 0.0) return -INFINITY;
-        logdet += std::log(diag);
-        for (std::size_t row = col + 1; row < n; ++row) {
-            const double factor = a[row][col] / diag;
-            if (factor == 0.0) continue;
-            for (std::size_t j = col + 1; j < n; ++j) {
-                a[row][j] -= factor * a[col][j];
+    }
+    Matrix lower(n, Vector(n, 0.0));
+    double logdet = 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j <= i; ++j) {
+            double sum = a[i][j];
+            for (std::size_t k = 0; k < j; ++k) sum -= lower[i][k] * lower[j][k];
+            if (i == j) {
+                if (!(sum > 1e-14) || !std::isfinite(sum)) return -INFINITY;
+                lower[i][j] = std::sqrt(sum);
+                logdet += 2.0 * std::log(lower[i][j]);
+            } else {
+                lower[i][j] = sum / lower[j][j];
             }
         }
     }

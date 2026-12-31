@@ -50,10 +50,17 @@ TEST(infer_matrix_and_stats) {
     std::vector<double> means{0.0, 2.0};
     std::vector<double> sds{1.0, 0.5};
     std::vector<double> weights{0.5, 0.5};
-    double q = mixture_quantile(means, sds, weights, 0.5);
+    double q = mixture_quantile(weights, means, sds, 0.5);
     EXPECT_TRUE(q > 0.0 && q < 2.0);
-    EXPECT_TRUE(near(mixture_cdf(means, sds, weights, q), 0.5, 1e-6));
+    EXPECT_TRUE(near(mixture_cdf(weights, means, sds, q), 0.5, 1e-6));
     EXPECT_TRUE(near(logsumexp({0.0, 0.0}), std::log(2.0)));
+    // SPD matrix that requires pivoting in naive elimination.
+    Matrix spd{{1.0, 2.0}, {2.0, 5.0}};
+    EXPECT_TRUE(near(logdet_matrix(spd), 0.0, 1e-12));
+    Matrix singular{{1.0, 2.0}, {2.0, 4.0}};
+    EXPECT_TRUE(std::isinf(logdet_matrix(singular)) && logdet_matrix(singular) < 0.0);
+    Matrix indefinite{{1.0, 2.0}, {2.0, 1.0}};
+    EXPECT_TRUE(std::isinf(logdet_matrix(indefinite)) && logdet_matrix(indefinite) < 0.0);
 }
 
 TEST(infer_optimize_and_field) {
@@ -69,6 +76,20 @@ TEST(infer_optimize_and_field) {
     const Matrix hess = numeric_hessian(objective, result.x, lows, highs);
     EXPECT_TRUE(near(hess[0][0], 2.0, 1e-3));
     EXPECT_TRUE(near(hess[1][1], 4.0, 1e-3));
+    auto bounded = [&](const Vector& v) {
+        if (v[0] < lows[0] || v[1] < lows[1] || v[0] > highs[0] || v[1] > highs[1]) {
+            return std::numeric_limits<double>::infinity();
+        }
+        return 0.5 * v[0] * v[0] + 0.5 * v[1] * v[1] + v[0] * v[1];
+    };
+    const Matrix bound_hess = numeric_hessian(bounded, {-3.0, -3.0}, lows, highs, 1e-2);
+    EXPECT_TRUE(near(bound_hess[0][0], 1.0, 1e-3));
+    EXPECT_TRUE(near(bound_hess[1][1], 1.0, 1e-3));
+    EXPECT_TRUE(std::isfinite(bound_hess[0][1]));
+    EXPECT_TRUE(near(bound_hess[0][1], 1.0, 1e-3));
+    auto bad = [](const Vector&) { return std::numeric_limits<double>::quiet_NaN(); };
+    const Matrix bad_hess = numeric_hessian(bad, {0.0, 0.0}, {-1.0, -1.0}, {1.0, 1.0}, 1e-2);
+    EXPECT_TRUE(std::isnan(bad_hess[0][0]));
 
     std::vector<double> sample_times{0.0, 3600.0};
     ClearanceField field(

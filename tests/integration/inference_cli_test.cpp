@@ -192,6 +192,35 @@ TEST(inference_cli_full_bayes_pd_testosterone_reports_caveats) {
     std::filesystem::remove_all(dir);
 }
 
+TEST(inference_cli_pd_non_full_bayes_discloses_latents_and_tracked_only) {
+    const std::string dir = make_temp_dir();
+    const std::string vault = dir + "/vault.json";
+    init_plain(vault);
+    const hrt::Instant start{1767225600};
+    auto gel = run_cli({"--vault", vault, "dose", "add", "--drug", "testosterone_gel_1pct",
+                        "--gel-grams", "0.1", "--at", hrt::format_instant(start)});
+    ASSERT_EQ(gel.exit_code, 0);
+    for (int day : {2, 5, 9, 14}) {
+        auto lab = run_cli({"--vault", vault, "lab", "add", "--analyte", "testosterone",
+                            "--value", "300.00", "--unit", "pg/mL", "--at",
+                            hrt::format_instant(hrt::Instant{start.seconds + day * 86400})});
+        ASSERT_EQ(lab.exit_code, 0);
+    }
+    const std::string before = read_file(vault);
+    auto r = run_cli({"--vault", vault, "calibrate", "--analyte", "testosterone",
+                      "--method", "ekf", "--from", hrt::format_instant(start),
+                      "--to", hrt::format_instant(hrt::Instant{start.seconds + 16 * 86400}),
+                      "--step", "1d", "--pd"});
+    ASSERT_EQ(r.exit_code, 0);
+    EXPECT_TRUE(r.out.find("Model: pd") != std::string::npos);
+    EXPECT_TRUE(r.out.find("PD latent factors are not fitted by this method; rho=1.0 and aa=1.0.") !=
+                std::string::npos);
+    EXPECT_TRUE(r.out.find("Tracked-only doses not modeled in this calibration: "
+                           "testosterone_gel_1pct.") != std::string::npos);
+    EXPECT_EQ(read_file(vault), before);
+    std::filesystem::remove_all(dir);
+}
+
 #endif
 
 }  // namespace

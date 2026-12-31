@@ -31,6 +31,7 @@ TEST(catalog_has_unique_descriptors_covering_roadmap) {
         EXPECT_TRUE(drugs[i]->evidence_doc.ends_with(".md"));
         EXPECT_TRUE(std::filesystem::exists(
             std::filesystem::path(HRT_SOURCE_DIR) / std::string(drugs[i]->evidence_doc)));
+        EXPECT_FALSE(drugs[i]->safety_note.empty());
         if (!has_forecast(*drugs[i])) {
             EXPECT_FALSE(drugs[i]->tracked_reason.empty());
         }
@@ -60,6 +61,7 @@ TEST(catalog_metadata_and_params) {
     EXPECT_EQ(t->class_name, "androgen");
     EXPECT_EQ(t->hold_minutes, 0U);
     for (const DrugSpec* d : all_drugs()) {
+        EXPECT_FALSE(d->safety_note.empty());
         if (has_forecast(*d)) {
             EXPECT_TRUE(validate_bateman_params(*d->params).ok());
         } else {

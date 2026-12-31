@@ -26,6 +26,7 @@ namespace lab_csv_detail {
 struct Field {
     std::string text;
     std::size_t line{1};
+    bool quoted{false};
 };
 
 inline Result<std::vector<Field>> parse_record(std::string_view text, std::size_t& pos,
@@ -89,6 +90,7 @@ inline Result<std::vector<Field>> parse_record(std::string_view text, std::size_
             }
             quoted = true;
             field_started = true;
+            current.quoted = true;
             ++pos;
             continue;
         }
@@ -114,7 +116,7 @@ inline Result<std::vector<Field>> parse_record(std::string_view text, std::size_
 }
 
 inline bool blank_record(const std::vector<Field>& fields) {
-    return fields.size() == 1 && fields[0].text.empty();
+    return fields.size() == 1 && fields[0].text.empty() && !fields[0].quoted;
 }
 
 }  // namespace lab_csv_detail
@@ -127,8 +129,19 @@ inline Result<std::vector<CsvLabRow>> parse_lab_csv(std::string_view text) {
             ErrorCode::invalid_argument, "line 1: UTF-8 BOM is not allowed in lab CSV");
     }
     if (!journal_detail::valid_utf8(text)) {
-        return Result<std::vector<CsvLabRow>>::err(ErrorCode::invalid_argument,
-                                                    "lab CSV must be valid UTF-8");
+        std::size_t error_line = 1;
+        std::size_t start = 0;
+        while (start <= text.size()) {
+            const std::size_t newline = text.find('\n', start);
+            const std::size_t end = newline == std::string_view::npos ? text.size() : newline;
+            if (!journal_detail::valid_utf8(text.substr(start, end - start))) break;
+            if (newline == std::string_view::npos) break;
+            start = newline + 1;
+            ++error_line;
+        }
+        return Result<std::vector<CsvLabRow>>::err(
+            ErrorCode::invalid_argument,
+            "line " + std::to_string(error_line) + ": lab CSV must be valid UTF-8");
     }
     std::size_t pos = 0;
     std::size_t line = 1;

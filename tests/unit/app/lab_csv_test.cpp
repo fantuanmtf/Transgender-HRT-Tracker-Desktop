@@ -40,9 +40,19 @@ TEST(lab_csv_rejects_bad_header_bom_quotes_precision_and_empty) {
 }
 
 TEST(lab_csv_handles_escaped_quotes_and_row_limit) {
-    const auto escaped = parse_lab_csv("analyte,value,unit,at\n"
+    const auto escaped = parse_lab_csv("\"analyte\",\"value\",\"unit\",\"at\"\n"
                                        "estradiol,1,pg/mL,2026-01-01T00:00:00Z\n");
     ASSERT_TRUE(escaped.ok());
+    const auto doubled = parse_lab_csv("analyte,value,unit,at\n"
+                                       "estradiol,\"1\"\"0\",pg/mL,2026-01-01T00:00:00Z\n");
+    EXPECT_FALSE(doubled.ok());
+    const auto quoted_blank = parse_lab_csv("analyte,value,unit,at\n\"\"\n");
+    EXPECT_FALSE(quoted_blank.ok());
+    const auto bad_utf8 = parse_lab_csv("analyte,value,unit,at\n"
+                                        "estradiol,1,pg/mL,2026-01-01T00:00:00Z\n"
+                                        "\xFF,1,pg/mL,2026-01-01T00:00:00Z\n");
+    EXPECT_FALSE(bad_utf8.ok());
+    EXPECT_TRUE(bad_utf8.error().message.find("line 3") != std::string::npos);
     std::string many = "analyte,value,unit,at\n";
     for (int i = 0; i < 10001; ++i) {
         many += "estradiol,1,pg/mL,2026-01-01T00:00:00Z\n";

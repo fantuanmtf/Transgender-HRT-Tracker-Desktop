@@ -232,8 +232,9 @@ TEST(cli_forecast_without_labs_has_no_overlay) {
 TEST(cli_drug_show_discloses_no_covariate_effect) {
     const auto r = run_cli({"drug", "show", "estradiol_oral"});
     EXPECT_EQ(r.exit_code, 0);
-    EXPECT_TRUE(r.out.find("covariates: No covariate effect is applied; age, height, and weight "
-                           "are stored only.") != std::string::npos);
+    EXPECT_TRUE(r.out.find("covariates: Age is used only by opt-in `forecast --pd` baseline; "
+                           "height and weight are stored only.") != std::string::npos);
+    EXPECT_TRUE(r.out.find("safety: ") != std::string::npos);
 }
 
 TEST(cli_issue_prints_github_url) {

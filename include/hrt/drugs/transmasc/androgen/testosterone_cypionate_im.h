@@ -24,6 +24,8 @@ inline constexpr DrugSpec kTestosteroneCypionateIm{
         0,
     },
     "docs/pk/testosterone_cypionate_im.md",
+    "",
+    "Model estimate only; do not change prescribed dose based on forecast output. Dose is cypionate ester; injection technique and hematocrit effects are not modeled.",
 };
 
 }  // namespace hrt

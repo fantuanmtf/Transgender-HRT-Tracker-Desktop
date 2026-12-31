@@ -30,6 +30,7 @@ unresolved decisions are tracked in [`open-questions.md`](open-questions.md).
    private vaults and key init.
 9. [`plans/0.0.3.md`](plans/0.0.3.md) — task-by-task implementation plan for
    labs and bounded calibration.
+10. [`plans/0.0.4-0.0.5.md`](plans/0.0.4-0.0.5.md) — Phase A journal and catalog plan.
 10. [`plans/phase-b-pkpd.md`](plans/phase-b-pkpd.md) — fixed-point PK/PD
     overlay, schema 4, profile/lab extensions, and `forecast --pd`.
 11. [`plans/phase-c-inference.md`](plans/phase-c-inference.md) — CSV import,

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -273,6 +274,30 @@ inline Result<CalibrationOutcome> run_inference(
         infer::inference_assumptions(info.id, fit_rho, fit_aa);
     outcome.notes = method_outcome.notes;
     if (!aa_note.empty()) outcome.notes.push_back(aa_note);
+    if (request.pd_model && info.id != "full-bayes") {
+        outcome.notes.push_back(
+            "PD latent factors are not fitted by this method; rho=1.0 and aa=1.0.");
+    }
+    {
+        std::set<std::string> tracked;
+        for (const ResolvedDose& item : resolved.value()) {
+            if (item.event->at.seconds <= request.to.seconds &&
+                !has_forecast(*item.drug)) {
+                tracked.insert(std::string(item.drug->id));
+            }
+        }
+        if (!tracked.empty()) {
+            std::string line = "Tracked-only doses not modeled in this calibration: ";
+            bool first = true;
+            for (const std::string& id : tracked) {
+                if (!first) line += ", ";
+                line += id;
+                first = false;
+            }
+            line += ".";
+            outcome.notes.push_back(line);
+        }
+    }
     outcome.hypotheses = infer::format_inference_hypotheses(method_outcome);
     outcome.accepted = method_outcome.accepted;
     outcome.refusal_reason = method_outcome.refusal_reason;
@@ -301,29 +326,30 @@ inline Result<CalibrationOutcome> run_inference(
             options.aa = fit_aa ? infer::factor_display_value(method_outcome, "aa") : Fp::one();
             options.has_aa_start = fit_aa;
             options.aa_start = aa_start;
-            options.ke_scale = k_factor;
-            options.t_scale = s_factor;
+            options.ke_scale = Fp::one();
+            options.t_scale = Fp::one();
             const auto calibrated_rows = build_pd_rows_at_times(
                 vault.profile, vault.doses, vault.labs, catalog, all_times, anchor, options);
             if (!calibrated_rows.ok()) {
                 return Result<CalibrationOutcome>::err(calibrated_rows.error().code,
                                                        calibrated_rows.error().message);
             }
+            const auto log_k = infer::factor_log_value(method_outcome, "k");
+            const auto& base = calibrated_rows.value();
+            const auto calibrate_row = [&](std::size_t index, Instant at) {
+                Fp value = sat_mul(base[index].t_total_pg_ml, s_factor);
+                const Fp field = infer::pd_field_factor_at(predictor_result.value(), log_k, at);
+                value = sat_mul(value, field);
+                const Fp correction = infer::quantized_correction_at(method_outcome, at);
+                value = sat_mul(value, correction);
+                return pgml_from_fp(value, value.raw == Fp::max().raw);
+            };
             for (std::size_t i = 0; i < forecast_times.size(); ++i) {
-                const Fp correction =
-                    infer::quantized_correction_at(method_outcome, forecast_times[i]);
-                const Fp level = calibrated_rows.value()[i].t_total_pg_ml;
-                const Fp scaled = corrected_level(level, correction, level.raw == Fp::max().raw);
-                forecast_rows[i].calibrated =
-                    pgml_from_fp(scaled, scaled.raw == Fp::max().raw);
+                forecast_rows[i].calibrated = calibrate_row(i, forecast_times[i]);
             }
             for (std::size_t i = 0; i < lab_rows.size(); ++i) {
-                const std::size_t index = forecast_times.size() + i;
-                const Fp correction =
-                    infer::quantized_correction_at(method_outcome, lab_rows[i].lab.at);
-                const Fp level = calibrated_rows.value()[index].t_total_pg_ml;
-                const Fp scaled = corrected_level(level, correction, level.raw == Fp::max().raw);
-                lab_rows[i].calibrated = pgml_from_fp(scaled, scaled.raw == Fp::max().raw);
+                lab_rows[i].calibrated =
+                    calibrate_row(forecast_times.size() + i, lab_rows[i].lab.at);
             }
         } else {
             for (CalibrationForecastRow& row : forecast_rows) {

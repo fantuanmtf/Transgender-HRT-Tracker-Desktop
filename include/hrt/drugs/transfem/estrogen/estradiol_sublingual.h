@@ -23,6 +23,8 @@ inline constexpr DrugSpec kEstradiolSublingual{
         0,
     },
     "docs/pk/estradiol_sublingual.md",
+    "",
+    "Model estimate only; do not change prescribed dose based on forecast output. Hold under tongue until dissolved (60-minute workflow assumption).",
 };
 
 }  // namespace hrt

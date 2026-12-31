@@ -1,4 +1,4 @@
-# Bounded lab calibration (0.0.3)
+# Bounded lab calibration (0.0.3, extended 0.1.0)
 
 This document describes the two bounded, fixed-point calibration methods
 shipped in 0.0.3. Calibration is a model display aid, not a diagnostic or a

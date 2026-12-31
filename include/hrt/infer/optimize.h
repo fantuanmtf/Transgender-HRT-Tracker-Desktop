@@ -157,61 +157,87 @@ inline Matrix numeric_hessian(const ObjectiveFn& f, const Vector& x, const Vecto
     const std::size_t n = x.size();
     Matrix hessian(n, Vector(n, 0.0));
     const double fx = f(x);
+    const auto in_bounds = [&](const Vector& v) {
+        for (std::size_t i = 0; i < n; ++i) {
+            if (v[i] < lows[i] - 1e-12 || v[i] > highs[i] + 1e-12) return false;
+        }
+        return true;
+    };
+    const auto eval = [&](const Vector& v) {
+        return in_bounds(v) ? f(v) : std::numeric_limits<double>::infinity();
+    };
     for (std::size_t i = 0; i < n; ++i) {
-        const bool at_low = x[i] - step < lows[i];
-        const bool at_high = x[i] + step > highs[i];
-        if (!at_low && !at_high) {
-            Vector xp = x, xm = x;
-            xp[i] += step;
-            xm[i] -= step;
-            hessian[i][i] = (f(xp) + f(xm) - 2.0 * fx) / (step * step);
-        } else if (at_low) {
-            Vector xp = x, xp2 = x;
-            xp[i] += step;
-            xp2[i] += 2.0 * step;
-            if (xp2[i] <= highs[i]) {
-                hessian[i][i] = (f(xp2) + fx - 2.0 * f(xp)) / (step * step);
-            } else {
-                Vector xm = x;
-                xm[i] -= step;
-                hessian[i][i] = (f(xm) + fx - 2.0 * f(xp)) / (step * step);
-            }
+        Vector xp = x, xm = x;
+        xp[i] += step;
+        xm[i] -= step;
+        if (in_bounds(xp) && in_bounds(xm)) {
+            hessian[i][i] = (eval(xp) + eval(xm) - 2.0 * fx) / (step * step);
+        } else if (in_bounds(xp) && in_bounds([&] { Vector q = x; q[i] += 2.0 * step; return q; }())) {
+            Vector xp2 = x; xp2[i] += 2.0 * step;
+            hessian[i][i] = (eval(xp2) + fx - 2.0 * eval(xp)) / (step * step);
+        } else if (in_bounds(xm) && in_bounds([&] { Vector q = x; q[i] -= 2.0 * step; return q; }())) {
+            Vector xm2 = x; xm2[i] -= 2.0 * step;
+            hessian[i][i] = (eval(xm2) + fx - 2.0 * eval(xm)) / (step * step);
         } else {
-            Vector xm = x, xm2 = x;
-            xm[i] -= step;
-            xm2[i] -= 2.0 * step;
-            if (xm2[i] >= lows[i]) {
-                hessian[i][i] = (f(xm2) + fx - 2.0 * f(xm)) / (step * step);
+            Vector xp2 = x, xm2 = x;
+            xp2[i] += 2.0 * step; xm2[i] -= 2.0 * step;
+            if (in_bounds(xp) && in_bounds(xm2)) {
+                hessian[i][i] = (eval(xp2) + fx - 2.0 * eval(xp)) / (step * step);
+            } else if (in_bounds(xm) && in_bounds(xp2)) {
+                hessian[i][i] = (eval(xm2) + fx - 2.0 * eval(xm)) / (step * step);
             } else {
-                Vector xp = x;
-                xp[i] += step;
-                hessian[i][i] = (f(xp) + fx - 2.0 * f(xm)) / (step * step);
+                hessian[i][i] = std::numeric_limits<double>::quiet_NaN();
             }
         }
     }
     for (std::size_t i = 0; i < n; ++i) {
         for (std::size_t j = i + 1; j < n; ++j) {
-            double fi = 1.0;
-            double fj = 1.0;
-            if (x[i] + step > highs[i]) fi = -1.0;
-            if (x[j] + step > highs[j]) fj = -1.0;
             Vector pp = x, pm = x, mp = x, mm = x;
-            pp[i] += fi * step;
-            pp[j] += fj * step;
-            pm[i] += fi * step;
-            pm[j] -= fj * step;
-            mp[i] -= fi * step;
-            mp[j] += fj * step;
-            mm[i] -= fi * step;
-            mm[j] -= fj * step;
-            const double cross = (f(pp) - f(pm) - f(mp) + f(mm)) / (4.0 * step * step);
+            pp[i] += step; pp[j] += step;
+            pm[i] += step; pm[j] -= step;
+            mp[i] -= step; mp[j] += step;
+            mm[i] -= step; mm[j] -= step;
+            double cross = std::numeric_limits<double>::quiet_NaN();
+            if (in_bounds(pp) && in_bounds(pm) && in_bounds(mp) && in_bounds(mm)) {
+                cross = (eval(pp) - eval(pm) - eval(mp) + eval(mm)) / (4.0 * step * step);
+            } else {
+                const bool ip = in_bounds([&] { Vector q = x; q[i] += step; return q; }());
+                const bool im = in_bounds([&] { Vector q = x; q[i] -= step; return q; }());
+                const bool jp = in_bounds([&] { Vector q = x; q[j] += step; return q; }());
+                const bool jm = in_bounds([&] { Vector q = x; q[j] -= step; return q; }());
+                if (ip && jp && in_bounds([&] { Vector q = x; q[i] += step; q[j] += step; return q; }())) {
+                    Vector qij = x, qi = x, qj = x;
+                    qij[i] += step; qij[j] += step; qi[i] += step; qj[j] += step;
+                    cross = (eval(qij) - eval(qi) - eval(qj) + fx) / (step * step);
+                } else if (im && jm && in_bounds([&] { Vector q = x; q[i] -= step; q[j] -= step; return q; }())) {
+                    Vector qij = x, qi = x, qj = x;
+                    qij[i] -= step; qij[j] -= step; qi[i] -= step; qj[j] -= step;
+                    cross = (eval(qij) - eval(qi) - eval(qj) + fx) / (step * step);
+                } else if (ip && jm && in_bounds([&] { Vector q = x; q[i] += step; q[j] -= step; return q; }())) {
+                    Vector qij = x, qi = x, qj = x;
+                    qij[i] += step; qij[j] -= step; qi[i] += step; qj[j] -= step;
+                    cross = (eval(qij) - eval(qi) - eval(qj) + fx) / (step * step);
+                } else if (im && jp && in_bounds([&] { Vector q = x; q[i] -= step; q[j] += step; return q; }())) {
+                    Vector qij = x, qi = x, qj = x;
+                    qij[i] -= step; qij[j] += step; qi[i] -= step; qj[j] += step;
+                    cross = (eval(qij) - eval(qi) - eval(qj) + fx) / (step * step);
+                } else if (ip && jp && jm) {
+                    Vector qpp = x, qpm = x, qp = x, qm = x;
+                    qpp[i] += step; qpp[j] += step;
+                    qpm[i] += step; qpm[j] -= step;
+                    qp[i] += step; qm[j] -= step;
+                    cross = (eval(qpp) - eval(qpm) - eval(qp) + eval(qm)) / (2.0 * step * step);
+                } else if (im && jp && jm) {
+                    Vector qmp = x, qmm = x, qp = x, qm = x;
+                    qmp[i] -= step; qmp[j] += step;
+                    qmm[i] -= step; qmm[j] -= step;
+                    qp[j] += step; qm[j] -= step;
+                    cross = (eval(qmp) - eval(qmm) - eval(qp) + eval(qm)) / (2.0 * step * step);
+                }
+            }
+            if (!std::isfinite(cross)) cross = std::numeric_limits<double>::quiet_NaN();
             hessian[i][j] = cross;
             hessian[j][i] = cross;
-        }
-    }
-    for (auto& row : hessian) {
-        for (double& value : row) {
-            if (!std::isfinite(value)) value = 0.0;
         }
     }
     return hessian;

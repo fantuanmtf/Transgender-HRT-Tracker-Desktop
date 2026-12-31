@@ -145,6 +145,25 @@ inline Result<CalibrationOutcome> run_calibration(
                                                resolved.error().message);
     }
 
+    std::set<std::string> tracked_only;
+    for (const ResolvedDose& item : resolved.value()) {
+        if (item.event->at.seconds <= request.to.seconds && !has_forecast(*item.drug)) {
+            tracked_only.insert(std::string(item.drug->id));
+        }
+    }
+    std::vector<std::string> calibration_notes;
+    if (!tracked_only.empty()) {
+        std::string line = "Tracked-only doses not modeled in this calibration: ";
+        bool first = true;
+        for (const std::string& id : tracked_only) {
+            if (!first) line += ", ";
+            line += id;
+            first = false;
+        }
+        line += ".";
+        calibration_notes.push_back(std::move(line));
+    }
+
     std::vector<CalibrationForecastRow> forecast_rows;
     forecast_rows.reserve(prior_rows.value().size());
     for (const ForecastRow& row : prior_rows.value()) {
@@ -322,6 +341,7 @@ inline Result<CalibrationOutcome> run_calibration(
     outcome.accepted = accepted;
     outcome.refusal_reason = std::move(refusal_reason);
     outcome.bound_warning = bound_warning;
+    outcome.notes = std::move(calibration_notes);
     return Result<CalibrationOutcome>::ok(std::move(outcome));
 }
 

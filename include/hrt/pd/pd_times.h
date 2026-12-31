@@ -102,9 +102,9 @@ inline Result<std::vector<PdRow>> build_pd_rows_at_times(
             anchor.seconds, std::max(earliest_prior_estradiol, lower));
     }
 
-    Fp hpg_r = Fp::one();
-    Fp shbg = Fp::from_int(40);
-    std::int64_t cursor = t0;
+    std::int64_t grid_cursor = t0;
+    Fp grid_hpg_r = Fp::one();
+    Fp grid_shbg = Fp::from_int(40);
 
     auto predict_estradiol = [&resolved](Instant at) {
         return predict_analyte_level(resolved.value(), Analyte::estradiol, at);
@@ -136,24 +136,33 @@ inline Result<std::vector<PdRow>> build_pd_rows_at_times(
         return sat_mul(base, options.aa);
     };
 
-    auto advance_to = [&](std::int64_t target) -> Status {
-        while (cursor < target) {
-            const std::int64_t end = std::min<std::int64_t>(cursor + 3600, target);
-            const std::int64_t dt = end - cursor;
-            const Instant start{cursor};
-            const auto e2 = predict_estradiol(start);
-            if (!e2.ok()) return Status::err(e2.error().code, e2.error().message);
-            const auto t_exo = predict_testosterone(start);
-            if (!t_exo.ok()) return Status::err(t_exo.error().code, t_exo.error().message);
-            const auto routes = predict_routes(start);
-            if (!routes.ok()) return Status::err(routes.error().code, routes.error().message);
-            const Fp effective_e2 = sat_mul(e2.value().level, options.rho);
-            const Fp total_t_start =
-                sat_add(t_exo.value().level, endogenous_t(cursor, hpg_r));
-            hpg_r = step_hpg(hpg_r, effective_e2, dt);
-            const Fp target_s = shbg_target(routes.value(), total_t_start);
-            shbg = step_shbg(shbg, target_s, dt);
-            cursor = end;
+    auto step_state = [&](Fp& r, Fp& s_value, std::int64_t start_seconds,
+                          std::int64_t dt) -> Status {
+        const Instant start{start_seconds};
+        const auto e2 = predict_estradiol(start);
+        if (!e2.ok()) return Status::err(e2.error().code, e2.error().message);
+        const auto t_exo = predict_testosterone(start);
+        if (!t_exo.ok()) return Status::err(t_exo.error().code, t_exo.error().message);
+        const auto routes = predict_routes(start);
+        if (!routes.ok()) return Status::err(routes.error().code, routes.error().message);
+        const Fp effective_e2 = sat_mul(e2.value().level, options.rho);
+        const Fp total_t_start =
+            sat_add(t_exo.value().level, endogenous_t(start_seconds, r));
+        r = step_hpg(r, effective_e2, dt);
+        const Fp target_s = shbg_target(routes.value(), total_t_start);
+        s_value = step_shbg(s_value, target_s, dt);
+        return Status::ok(std::monostate{});
+    };
+    auto state_at = [&](std::int64_t target, Fp& out_r, Fp& out_s) -> Status {
+        while (grid_cursor + 3600 <= target) {
+            const Status advanced = step_state(grid_hpg_r, grid_shbg, grid_cursor, 3600);
+            if (!advanced.ok()) return advanced;
+            grid_cursor += 3600;
+        }
+        out_r = grid_hpg_r;
+        out_s = grid_shbg;
+        if (target > grid_cursor) {
+            return step_state(out_r, out_s, grid_cursor, target - grid_cursor);
         }
         return Status::ok(std::monostate{});
     };
@@ -167,7 +176,9 @@ inline Result<std::vector<PdRow>> build_pd_rows_at_times(
     std::vector<PdRow> rows(requested_times.size());
     for (const std::size_t index : order) {
         const Instant at = requested_times[index];
-        const Status advanced = advance_to(at.seconds);
+        Fp hpg_r = Fp::one();
+        Fp shbg = Fp::from_int(40);
+        const Status advanced = state_at(at.seconds, hpg_r, shbg);
         if (!advanced.ok()) {
             return Result<std::vector<PdRow>>::err(advanced.error().code,
                                                    advanced.error().message);

@@ -7,6 +7,7 @@
 #include "hrt/model/dose_event.h"
 #include "hrt/model/profile.h"
 #include "hrt/pd/pd_forecast.h"
+#include "hrt/pd/pd_times.h"
 #include "hrt/pk/analyte_predictor.h"
 #include "support/test.h"
 
@@ -89,4 +90,36 @@ TEST(infer_predictor_matches_fixed_pd_total) {
                                              logs));
     ASSERT_TRUE(predictor.value().log_standard(Analyte::estradiol, std::log(1.1),
                                                 std::log(0.9), sorted_times, 2, logs));
+}
+
+TEST(infer_predictor_fixed_pd_canonical_grid) {
+    Profile profile{};
+    profile.direction = Direction::feminizing;
+    profile.age_years = 25;
+    profile.height_mm = 1700;
+    profile.weight_g = 65000;
+    std::vector<DoseEvent> events{{1, "estradiol_oral", 2000, Instant{1767225600}}};
+    const auto predictor = infer::Predictor::create(
+        profile, events, {}, all_drugs(), 1767225600);
+    ASSERT_TRUE(predictor.ok());
+    const double times[] = {1767225600.0 + 7200.0 + 123.0,
+                            1767225600.0 + 7200.0 + 123.0 + 4500.0};
+    double logs[2] = {};
+    ASSERT_TRUE(predictor.value().log_pd_t(0.0, 0.0, std::log(1.2), std::log(0.7), true,
+                                            1767225600.0, times, 2, logs));
+    const std::vector<Instant> requested{Instant{static_cast<int64_t>(times[0])},
+                                         Instant{static_cast<int64_t>(times[1])}};
+    PdCalibrationOptions options;
+    options.rho = Fp::from_ratio(12, 10);
+    options.aa = Fp::from_ratio(7, 10);
+    options.has_aa_start = true;
+    options.aa_start = Instant{1767225600};
+    const auto fixed = build_pd_rows_at_times(profile, events, {}, all_drugs(), requested,
+                                              Instant{1767225600}, options);
+    ASSERT_TRUE(fixed.ok());
+    for (std::size_t i = 0; i < 2; ++i) {
+        const double expected =
+            static_cast<double>(fixed.value()[i].t_total_pg_ml.raw) / 4294967296.0;
+        EXPECT_TRUE(near(std::exp(logs[i]), expected, 5e-3));
+    }
 }

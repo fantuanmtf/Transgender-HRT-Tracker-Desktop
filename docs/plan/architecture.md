@@ -13,8 +13,10 @@
   `tests/support/test.h`. Qt is a later front-end, not a dependency of 0.0.x.
 - **One responsibility per file.** In particular there is no `pk.h`, no
   `crypto.h`, and no single command file that contains the whole CLI.
-- **Deterministic, integer-only computation and output.** No `float`, `double`,
-  or `long double` in library or CLI code, including parsing and formatting.
+- **Deterministic, fixed-point computation and output.** No `float`, `double`,
+  or `long double` in library or CLI prediction/storage code, including parsing
+  and formatting. Approved 0.1.0 exception: `include/hrt/infer/` may use `double`
+  internally for inference equations; displayed model levels stay fixed-point.
 - **Tests are part of every task.** TDD is the default; sanitizer and fuzz
   builds are added as the model and parsers grow.
 
@@ -74,6 +76,7 @@ include/hrt/
     dynamics.h               # HPG-axis suppression and dynamic SHBG turnover
     pd_forecast.h            # opt-in fixed-point PK/PD forecast builder
   infer/                    # 0.1.0+, double-precision inference equations only
+                            # (full_bayes.h is one evaluator over the 500-line soft limit by design)
     constants.h matrix.h stats.h types.h optimize.h field.h
     predict.h checks.h report.h outcome_helpers.h run.h
     mipd.h ekf.h ou_kalman.h full_bayes.h
