@@ -15,7 +15,7 @@ date, and update affected documents/plans.
 | OQ-06 | What should the duress password do? | Resolved 2026-12-31 | Wipe the hrt vault store: CSPRNG overwrite, then truncate/unlink fallback if overwrite is infeasible; no decoy vault |
 | OQ-07 | In GnuPG PQC mode, does `key init` use an existing recipient key or create one? | Resolved 2026-12-31 | Select an existing PQC-capable recipient fingerprint, validated by trial encryption with `--require-pqc-encryption`; no silent key creation |
 | OQ-08 | What exactly is the "big integer factorisation / puzzle" entropy interaction and where is it used? | Resolved 2026-12-31 (deferred) | 0.0.2 uses OS CSPRNG + PBKDF2 only; any future interactive entropy ceremony must remain supplemental and never replace the OS RNG |
-| OQ-09 | What exactly may lab calibration fit, and with what data? | Open, before 0.0.3 design | One or two bounded factors with priors; refuse when unidentifiable; show prior, fit, uncertainty |
+| OQ-09 | What exactly may lab calibration fit, and with what data? | Resolved 2026-12-31 | Two user-selectable bounded methods: `exposure` (one multiplier `s`) and `exposure-ke` (`s` plus elimination multiplier `k`); fixed-point log2 grids, stated bounds/priors, minimum labs/times and interval-width refusal; show prior, calibrated curve, measurements, 90% marginal intervals, data quality; read-only, no dose advice; broader fits need their own design/evidence |
 | OQ-10 | Should anti-androgens and other non-hormone drugs get concentration forecasts or tracking only? | Open, before 0.0.5 catalog | Tracked-only unless a defensible concentration model exists; never fake T-suppression curves |
 | OQ-11 | Does "receive five issues then RC" mean five issues received, or five resolved? | Open, before public 0.0.9 release | Five user issues triaged; RC branch then fixes accepted issues; clarify whether unresolved count |
 | OQ-12 | How should 0.0.1 present very large values? | Resolved 2026-12-31 | No model input ceilings; fixed-point saturation automatically formats to the maximum sentinel `2147483648.00 pg/mL [capped]`; stored dose unchanged when representable |
@@ -102,12 +102,21 @@ deferred to a later design. If added, it must be supplemental, must never
 replace the OS CSPRNG, and must not claim that a deterministic puzzle is a
 secret random source.
 
-## OQ-09 — Lab calibration
+## OQ-09 — Lab calibration (resolved 2026-12-31)
 
 Model-based individualisation from sparse labs is statistically delicate.
-The current plan uses bounded, regularised factors and refuses to fit when
-data are insufficient. Confirm this conservative approach; a fuller
-multi-parameter fit, if wanted, needs its own design and evidence review.
+The 0.0.3 design resolves this with two explicit bounded methods selected by
+the user: `exposure` (one concentration multiplier) and `exposure-ke`
+(concentration and elimination-rate multipliers). Both use hard bounds,
+stated log2 priors, a fixed-point grid, minimum usable-lab and
+distinct-time rules, and a 90% marginal-interval width limit; unidentifiable
+or sparse data are refused and shown with the population curve and
+measurements only. Calibration is read-only, always shows prior/calibrated
+curves, measurements, intervals, and data quality, and gives no dose advice.
+Details are in [`../../pk/calibration.md`](../../pk/calibration.md) and
+[`../superpowers/specs/2026-12-31-labs-calibration-design.md`](../superpowers/specs/2026-12-31-labs-calibration-design.md).
+A fuller multi-parameter fit, if wanted, needs its own design and evidence
+review.
 
 ## OQ-10 — Anti-androgen forecast scope
 

@@ -283,35 +283,46 @@ For 0.0.1 the three initial descriptors are expected to use population
 parameters only unless a source provides a covariate equation; the evidence
 documents must state this explicitly.
 
-## Labs and calibration (0.0.3+)
+## Labs and calibration (0.0.3)
 
-The target behaviour is a bounded, deterministic calibration of a small number
-of individual factors (for example, a log-scale multiplier on clearance or
-bioavailability) against the user's measured levels, with population
-parameters as the prior.
+0.0.3 implements bounded, deterministic calibration of at most two individual
+factors against measured levels, with population parameters as the prior. The
+full algorithm, priors, refusal rules, and limitations are documented in
+[`../../pk/calibration.md`](../../pk/calibration.md).
 
-Design principles, to be made concrete in a dedicated 0.0.3 design before
-implementation:
-
-- **Inputs:** lab analyte, numeric value in pg/mL (integer hundredths), unit,
-  collection time, and the dose history around that time. Missing timing or
-  dose context prevents calibration for that point.
-- **Identifiability first:** one or two measurements usually cannot identify
-  several PK parameters. If the data cannot constrain a parameter, refuse to
-  fit it and show the population model with the measurements overlaid.
-- **Regularisation:** parameters are bounded and pulled toward population
-  values; the prior width must be stated. No unconstrained curve fitting.
-- **Output:** prior curve, calibrated curve, measured points, parameter
-  interval, and a data-quality statement. Never a single "true level".
-- **No feedback into dosing:** calibration never suggests, changes, or ranks
-  doses. It does not change stored doses or lab values.
-- **Determinism:** the optimiser and its arithmetic must follow the
-  no-floating-point policy; the concrete algorithm (for example a fixed-point
-  grid/coordinate search) is chosen in the 0.0.3 plan after evidence review.
-- **Units:** estradiol and testosterone in pg/mL; if a lab reports testosterone
-  in ng/dL, conversion is `pg/mL = ng/dL * 10`, parsed exactly. Prolactin,
-  progesterone, LH, FSH, and other analytes are recordable in their own units
-  but are not fitted to the 0.0.1 E2/T models without an evidence-backed model.
+- **Inputs:** lab analyte, exact canonical value in integer hundredths
+  (`pg/mL` for estradiol/testosterone, `ng/mL` for progesterone/prolactin,
+  `mIU/mL` for LH/FSH), unit, collection time, and the dose history around
+  that time. Missing timing or dose context (or a zero/capped population
+  prediction) prevents a point from being used and is shown as an exclusion
+  reason.
+- **Methods:** the user selects `exposure` (one bounded concentration
+  multiplier `s`) or `exposure-ke` (`s` plus a multiplier `k` on the
+  elimination rate constant `ke`). Both use base-2 log grids, hard bounds
+  (`s in [0.25, 4]`, `k in [0.5, 2]`), Gaussian log2 priors, a 30% relative
+  observation error, fixed-point posterior weights, and central 90% marginal
+  intervals. There is no default method and no fallback.
+- **Identifiability first:** `exposure` requires at least 2 usable labs;
+  `exposure-ke` requires at least 4 usable labs across at least 2 distinct
+  collection times. Calibration refuses if a 90% marginal interval exceeds
+  50% of the allowed parameter range or if no valid grid candidate exists.
+  Refusal shows the population model with the measurements overlaid; it never
+  fits an unconstrained curve.
+- **Output:** prior curve, calibrated curve, measured points at exact
+  collection times, factor estimates and 90% marginal intervals (when
+  accepted), bound warnings, and a data-quality statement with
+  usable/excluded/ignored counts. Never a single "true level".
+- **No feedback into dosing:** calibration is read-only and never suggests,
+  changes, or ranks doses. It does not change stored doses or lab values.
+  Every report ends with the model-estimate disclaimer.
+- **Determinism:** fitting, weights, intervals, and rendering use integer
+  fixed-point arithmetic only; no floating point. Grid factors use the
+  existing fixed-point exponential on the log2 parameter grid.
+- **Units:** estradiol and testosterone are stored in canonical `pg/mL`
+  integer hundredths; testosterone `ng/dL` converts exactly as
+  `pg/mL = ng/dL * 10`, and `ng/mL` as `pg/mL = ng/mL * 1000`, parsed exactly.
+  Prolactin, progesterone, LH, and FSH are recordable in their own canonical
+  units but are not fitted to the 0.0.1 E2/T models.
 
 ## Documentation deliverables
 

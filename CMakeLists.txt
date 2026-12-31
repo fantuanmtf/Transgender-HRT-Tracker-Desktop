@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(hrt VERSION 0.0.2 LANGUAGES C CXX)
+project(hrt VERSION 0.0.3 LANGUAGES C CXX)
 
 option(HRT_SANITIZE "Enable address and undefined-behavior sanitizers" OFF)
 

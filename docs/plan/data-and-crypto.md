@@ -11,15 +11,19 @@ One local vault is one user's record. Logical sections:
 
 - `profile`: regimen direction, age, height, weight.
 - `doses`: requested dose events (drug id, dose in µg, UTC instant, id).
-- `labs` (0.0.3+): analyte, value, unit, collection time, context.
+- `labs` (0.0.3+): analyte, value, unit, collection time (canonical unit and
+  integer hundredths; dose context is derived from recorded doses rather than
+  snapshotted). Prolactin, progesterone, LH, and FSH are recordable but are not
+  fitted to the E2/T models.
 - `journal` (0.0.4+): timestamped text entries.
 - `settings`: display and model preferences.
 
-0.0.1 stores only `profile` and `doses` as plaintext JSON, schema version 1:
+The current document schema is version 2 (0.0.3), which stores `profile`,
+`doses`, and `labs` as plaintext JSON:
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "profile": {
     "direction": "feminizing",
     "age_years": 28,
@@ -33,6 +37,15 @@ One local vault is one user's record. Logical sections:
       "dose_ug": 2000,
       "at": 1767225600
     }
+  ],
+  "labs": [
+    {
+      "id": 1,
+      "analyte": "testosterone",
+      "value_hundredths": 550000,
+      "unit": "pg/mL",
+      "at": 1768377600
+    }
   ]
 }
 ```
@@ -41,13 +54,28 @@ Rules:
 
 - The document has its own `schema` integer, independent of the file
   envelope. Unknown newer schema versions are rejected with a clear message.
+  Schema 1 (0.0.1/0.0.2) contains only `schema`, `profile`, and `doses`; it is
+  accepted with an empty `labs` array and written back as schema 2 on the next
+  save. All new writes use schema 2.
+- Schema 2 has exactly the root keys `schema`, `profile`, `doses`, and `labs`;
+  `labs` is a required array (possibly empty). Each lab object has exactly
+  `id`, `analyte`, `value_hundredths`, `unit`, and `at`. Unknown keys, missing
+  keys, non-integer numbers, duplicate lab IDs, unknown analytes, and invalid
+  analyte/unit pairings are rejected.
+- Lab `value_hundredths` is a non-negative integer count of hundredths of the
+  canonical unit: `pg/mL` for estradiol and testosterone, `ng/mL` for
+  progesterone and prolactin, `mIU/mL` for LH and FSH. Input units are
+  converted exactly to the canonical unit and canonical spelling (testosterone
+  `ng/dL` ×10 `pg/mL`, `ng/mL` ×1000 `pg/mL`); non-zero excess fractional
+  digits are rejected rather than rounded. The maximum stored value is
+  `kPgMlSaturatedHundredths - 1` (214748364799).
 - JSON numbers in the vault are integers only. Decimals and exponents in
   number tokens are rejected by the parser. User-visible text lives in JSON
   strings.
 - `vault.json` is the plaintext form. Sealed forms use a binary envelope with
-  a magic and version header and store the encrypted vault document inside.
-  The envelope's `mode` is not trusted for security decisions; the key that
-  successfully authenticates the payload decides what was opened.
+  a magic and version header and store the encrypted vault document inside,
+  including labs. The envelope's `mode` is not trusted for security decisions;
+  the key that successfully authenticates the payload decides what was opened.
 - Writes are atomic: write a temporary sibling file, flush, replace the
   target, and on POSIX create it with mode `0600`. A failed save must leave
   the previous vault intact.
