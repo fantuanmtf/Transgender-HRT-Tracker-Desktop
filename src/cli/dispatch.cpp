@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "args.h"
+#include "commands/calibrate.h"
 #include "commands/command_context.h"
 #include "commands/dose.h"
 #include "commands/drugs.h"
@@ -42,6 +43,8 @@ void print_usage(std::ostream& out) {
         << "  lab list\n"
         << "  lab remove <lab-id>\n"
         << "  forecast --from <ISO-8601> --to <ISO-8601> --step <duration>\n"
+        << "  calibrate --analyte <estradiol|testosterone> --method <exposure|exposure-ke> "
+           "--from <ISO-8601> --to <ISO-8601> --step <duration>\n"
         << "  issue\n";
 }
 
@@ -99,7 +102,8 @@ int run(int argc, char** argv) {
         return 0;
     }
     const bool needs_vault = command == "init" || command == "key" || command == "profile" ||
-                             command == "dose" || command == "lab" || command == "forecast";
+                             command == "dose" || command == "lab" || command == "forecast" ||
+                             command == "calibrate";
     if (needs_vault && !has_vault) {
         const auto default_path = default_vault_path();
         if (!default_path.ok()) {
@@ -212,6 +216,13 @@ int run(int argc, char** argv) {
         CliArgs args;
         if (!parse_for(rest, specs, args, ctx)) return 2;
         return cmd_forecast(args, ctx);
+    }
+    if (command == "calibrate") {
+        constexpr FlagSpec specs[] = {{"analyte", true}, {"method", true}, {"from", true},
+                                      {"to", true}, {"step", true}};
+        CliArgs args;
+        if (!parse_for(rest, specs, args, ctx)) return 2;
+        return cmd_calibrate(args, ctx);
     }
     return usage_error(ctx, "unknown command: " + command);
 }
