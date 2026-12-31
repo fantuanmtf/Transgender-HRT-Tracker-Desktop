@@ -312,6 +312,13 @@ Backend contract:
 - If `gpg` is missing, lacks PQC support, or the recipient key is missing or
   revoked, report which condition failed. Never silently use classical RSA or
   the app's own AES+RSA mode.
+- Recipient metadata is checked against the actual ciphertext key ids (primary
+  or encryption subkey) and a mismatch fails closed. GnuPG mode does not add
+  sender authenticity: anyone holding the recipient public key can encrypt a
+  replacement vault whose recipient matches the stored fingerprint. Active
+  tampering is therefore a documented limitation of this mode, not prevented
+  by GnuPG alone; filesystem access controls and offline backups remain
+  important.
 
 ## Entropy collection
 

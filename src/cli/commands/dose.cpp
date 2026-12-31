@@ -3,17 +3,20 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <iostream>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <vector>
 
-#include "hrt/app/vault_service.h"
+#include "hrt/app/vault_session.h"
 #include "hrt/base/decimal.h"
 #include "hrt/base/time.h"
 #include "hrt/drugs/catalog.h"
 #include "hrt/model/dose_event.h"
 #include "hrt/model/schedule.h"
 #include "hrt/store/vault.h"
+#include "io/password.h"
 #include "render/text_format.h"
 
 namespace hrt::cli {
@@ -97,9 +100,11 @@ int cmd_dose_add(const CliArgs& args, CliContext& ctx) {
         instants.push_back(at.value());
     }
 
-    const auto loaded = load_vault_file(ctx.vault_path, all_drugs());
-    if (!loaded.ok()) return report_error(ctx, loaded.error());
-    Vault vault = loaded.value();
+    const auto session = open_vault_session(
+        ctx.vault_path, all_drugs(),
+        [&ctx](std::string_view prompt) { return read_password(std::cin, ctx.out, prompt); });
+    if (!session.ok()) return report_error(ctx, session.error());
+    Vault vault = session.value().vault;
     const auto next = next_dose_id(vault);
     if (!next.ok()) return report_error(ctx, next.error());
 
@@ -119,7 +124,9 @@ int cmd_dose_add(const CliArgs& args, CliContext& ctx) {
         ++next_id;
     }
     vault.doses.insert(vault.doses.end(), added.begin(), added.end());
-    const Status saved = save_vault_file(ctx.vault_path, vault);
+    VaultSession active = session.value();
+    active.vault = std::move(vault);
+    const Status saved = save_vault_session(active);
     if (!saved.ok()) return report_error(ctx, saved.error());
     ctx.out << output;
     return 0;
@@ -129,13 +136,15 @@ int cmd_dose_list(const CliArgs& args, CliContext& ctx) {
     if (!args.positionals.empty() || !args.options.empty()) {
         return usage_error(ctx, "usage: hrt dose list");
     }
-    const auto loaded = load_vault_file(ctx.vault_path, all_drugs());
-    if (!loaded.ok()) return report_error(ctx, loaded.error());
-    if (loaded.value().doses.empty()) {
+    const auto session = open_vault_session(
+        ctx.vault_path, all_drugs(),
+        [&ctx](std::string_view prompt) { return read_password(std::cin, ctx.out, prompt); });
+    if (!session.ok()) return report_error(ctx, session.error());
+    if (session.value().vault.doses.empty()) {
         ctx.out << "No doses recorded.\n";
         return 0;
     }
-    print_dose_rows(ctx.out, loaded.value().doses);
+    print_dose_rows(ctx.out, session.value().vault.doses);
     return 0;
 }
 
@@ -150,9 +159,11 @@ int cmd_dose_remove(const CliArgs& args, CliContext& ctx) {
         return report_error(ctx, Error{ErrorCode::invalid_argument,
                                        "dose id must be greater than 0"});
     }
-    const auto loaded = load_vault_file(ctx.vault_path, all_drugs());
-    if (!loaded.ok()) return report_error(ctx, loaded.error());
-    Vault vault = loaded.value();
+    const auto session = open_vault_session(
+        ctx.vault_path, all_drugs(),
+        [&ctx](std::string_view prompt) { return read_password(std::cin, ctx.out, prompt); });
+    if (!session.ok()) return report_error(ctx, session.error());
+    Vault vault = session.value().vault;
     const auto it = std::find_if(vault.doses.begin(), vault.doses.end(),
                                  [&](const DoseEvent& dose) {
                                      return dose.id == parsed_id.value();
@@ -161,7 +172,9 @@ int cmd_dose_remove(const CliArgs& args, CliContext& ctx) {
         return report_error(ctx, Error{ErrorCode::not_found, "dose not found"});
     }
     vault.doses.erase(it);
-    const Status saved = save_vault_file(ctx.vault_path, vault);
+    VaultSession active = session.value();
+    active.vault = std::move(vault);
+    const Status saved = save_vault_session(active);
     if (!saved.ok()) return report_error(ctx, saved.error());
     ctx.out << "Removed dose " << parsed_id.value() << ".\n";
     return 0;

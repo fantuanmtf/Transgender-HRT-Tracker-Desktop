@@ -11,6 +11,7 @@
 #include "commands/forecast.h"
 #include "commands/init.h"
 #include "commands/issue.h"
+#include "commands/key.h"
 #include "commands/profile.h"
 #include "commands/version.h"
 #include "dispatch.h"
@@ -29,6 +30,7 @@ void print_usage(std::ostream& out) {
         << "  version\n"
         << "  help\n"
         << "  init --direction <feminizing|masculinizing> --age <years> --height-cm <cm> --weight-kg <kg>\n"
+        << "  key init --direction <feminizing|masculinizing> --age <years> --height-cm <cm> --weight-kg <kg>\n"
         << "  profile show\n"
         << "  drugs\n"
         << "  drug show <drug-id>\n"
@@ -92,8 +94,8 @@ int run(int argc, char** argv) {
         print_usage(std::cout);
         return 0;
     }
-    const bool needs_vault =
-        command == "init" || command == "profile" || command == "dose" || command == "forecast";
+    const bool needs_vault = command == "init" || command == "key" || command == "profile" ||
+                             command == "dose" || command == "forecast";
     if (needs_vault && !has_vault) {
         const auto default_path = default_vault_path();
         if (!default_path.ok()) {
@@ -121,6 +123,24 @@ int run(int argc, char** argv) {
         CliArgs args;
         if (!parse_for(rest, specs, args, ctx)) return 2;
         return cmd_init(args, ctx);
+    }
+    if (command == "key") {
+        if (!rest.empty() && rest[0] == "migrate") {
+            constexpr FlagSpec specs[] = {{"to", true}};
+            CliArgs args;
+            if (!parse_for(tail(rest, 1), specs, args, ctx)) return 2;
+            return cmd_key_migrate(args, ctx);
+        }
+        if (rest.empty() || rest[0] != "init") {
+            return usage_error(ctx,
+                "usage: hrt key init --direction <feminizing|masculinizing> --age <years> "
+                "--height-cm <cm> --weight-kg <kg>");
+        }
+        constexpr FlagSpec specs[] = {{"direction", true}, {"age", true},
+                                      {"height-cm", true}, {"weight-kg", true}};
+        CliArgs args;
+        if (!parse_for(tail(rest, 1), specs, args, ctx)) return 2;
+        return cmd_key_init(args, ctx);
     }
     if (command == "drugs") {
         CliArgs args;

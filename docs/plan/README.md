@@ -4,9 +4,10 @@ This directory is the durable source of truth for the project across sessions.
 It was started on 2026-12-31, when the repository contained only `README.md`
 and the BSD-3-Clause `LICENSE`.
 
-**Status:** 0.0.1 core CLI implemented on branch `0.0.1-core-cli` (plaintext,
-three PK models). Later milestones remain planned; unresolved decisions are
-tracked in [`open-questions.md`](open-questions.md).
+**Status:** 0.0.2 private vault and key init implemented on branch
+`0.0.2-private-vault` (four storage modes, migration, destructive duress
+wipe). Later milestones remain planned; unresolved decisions are tracked in
+[`open-questions.md`](open-questions.md).
 
 ## Reading order
 
@@ -24,6 +25,8 @@ tracked in [`open-questions.md`](open-questions.md).
 6. [`open-questions.md`](open-questions.md) — decisions that are not settled.
 7. [`plans/0.0.1.md`](plans/0.0.1.md) — task-by-task implementation plan for
    the first release.
+8. [`plans/0.0.2.md`](plans/0.0.2.md) — task-by-task implementation plan for
+   private vaults and key init.
 
 ## Non-negotiable invariants
 
@@ -71,7 +74,7 @@ tracked in [`open-questions.md`](open-questions.md).
 |---|---|---|
 | Planning baseline | Draft for review | This directory |
 | 0.0.1 core CLI slice | Complete 2026-12-31 | `tools/verify.sh` passed (debug, release, ASan/UBSan); MinGW cross-build produced `hrt.exe`; no floats scan clean; see [`plans/0.0.1.md`](plans/0.0.1.md) |
-| 0.0.2 private vault and key init | Provisional | See [`roadmap.md`](roadmap.md) |
+| 0.0.2 private vault and key init | Complete 2026-12-31 | Four storage modes, migration, duress wipe; Linux debug/release/ASan+UBSan and MinGW cross-build verified |
 | 0.0.3 labs and calibration | Provisional | Design needed before implementation |
 | 0.0.4 journal | Provisional | |
 | 0.0.5 broad drug catalog | Provisional | |
@@ -93,3 +96,4 @@ tracked in [`open-questions.md`](open-questions.md).
 | `roadmap.md` | Milestone definitions and release gates |
 | `open-questions.md` | Unresolved decisions with proposed defaults |
 | `plans/0.0.1.md` | Granular TDD implementation plan for 0.0.1 |
+| `plans/0.0.2.md` | Granular TDD implementation plan for 0.0.2 |

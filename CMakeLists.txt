@@ -1,11 +1,15 @@
 cmake_minimum_required(VERSION 3.25)
-project(hrt VERSION 0.0.1 LANGUAGES C CXX)
+project(hrt VERSION 0.0.2 LANGUAGES C CXX)
 
 option(HRT_SANITIZE "Enable address and undefined-behavior sanitizers" OFF)
 
 set(HRT_WARNINGS "")
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     set(HRT_WARNINGS -Wall -Wextra -Wpedantic -Wconversion)
+endif()
+set(HRT_C_WARNINGS "")
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    set(HRT_C_WARNINGS -Wall -Wextra -Wpedantic -Wconversion)
 endif()
 
 set(HRT_SANITIZER_FLAGS "")
@@ -16,6 +20,9 @@ endif()
 add_library(hrt INTERFACE)
 target_include_directories(hrt INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(hrt INTERFACE cxx_std_20)
+if(WIN32)
+    target_link_libraries(hrt INTERFACE bcrypt)
+endif()
 
 add_executable(hrt_cli
     src/cli/main.cpp
@@ -23,7 +30,9 @@ add_executable(hrt_cli
     src/cli/args.cpp
     src/cli/commands/version.cpp
     src/cli/commands/init.cpp
+    src/cli/commands/key.cpp
     src/cli/commands/profile.cpp
+    src/cli/io/password.cpp
     src/cli/commands/drugs.cpp
     src/cli/commands/dose.cpp
     src/cli/commands/forecast.cpp
@@ -55,12 +64,32 @@ if(BUILD_TESTING)
         tests/unit/store/json_test.cpp
         tests/unit/store/vault_codec_test.cpp
         tests/unit/store/vault_io_test.cpp
+        tests/unit/app/vault_session_test.cpp
+        tests/unit/crypto/c11_crypto_test.c
+        tests/unit/crypto/c11_all_headers_test.c
+        tests/unit/crypto/crypto_common_test.cpp
+        tests/unit/crypto/sha256_test.cpp
+        tests/unit/crypto/sha512_test.cpp
+        tests/unit/crypto/bigint_test.cpp
+        tests/unit/crypto/wipe_file_test.cpp
+        tests/unit/store/openssl_backend_test.cpp
+        tests/unit/store/gpg_backend_test.cpp
+        tests/unit/crypto/rsa_test.cpp
+        tests/unit/store/own_envelope_test.cpp
+        tests/unit/store/vault_store_test.cpp
+        tests/unit/crypto/hmac_pbkdf2_test.cpp
+        tests/unit/crypto/aes_gcm_test.cpp
         tests/integration/cli_test.cpp
+        tests/integration/key_cli_test.cpp
+        tests/integration/migrate_cli_test.cpp
     )
     target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     target_compile_definitions(hrt_tests PRIVATE HRT_CLI_PATH="$<TARGET_FILE:hrt_cli>")
     target_link_libraries(hrt_tests PRIVATE hrt)
     target_compile_options(hrt_tests PRIVATE ${HRT_WARNINGS} ${HRT_SANITIZER_FLAGS})
+    set_source_files_properties(tests/unit/crypto/c11_crypto_test.c
+                                tests/unit/crypto/c11_all_headers_test.c PROPERTIES
+        COMPILE_OPTIONS "-std=c11;${HRT_C_WARNINGS};${HRT_SANITIZER_FLAGS}")
     target_link_options(hrt_tests PRIVATE ${HRT_SANITIZER_FLAGS})
     add_test(NAME hrt_tests COMMAND hrt_tests)
 endif()
