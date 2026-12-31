@@ -145,7 +145,8 @@ static inline hrt_status hrt_bigint_detail_mont_rr(hrt_bigint* rr,
                                                    const hrt_bigint* mod,
                                                    size_t k) {
     if (rr == NULL || mod == NULL) return HRT_CRYPTO_ERR_INVALID;
-    hrt_bigint r{};
+    hrt_bigint r;
+    memset(&r, 0, sizeof r);
     r.limbs[0] = 1U;
     const size_t iterations = 2U * 32U * k;
     for (size_t i = 0U; i < iterations; ++i) {
@@ -166,14 +167,17 @@ static inline hrt_status hrt_bigint_mul_mod(hrt_bigint* out,
         hrt_bigint_zero(out);
         return HRT_CRYPTO_OK;
     }
-    hrt_bigint am{};
-    hrt_bigint bm{};
+    hrt_bigint am;
+    memset(&am, 0, sizeof am);
+    hrt_bigint bm;
+    memset(&bm, 0, sizeof bm);
     hrt_status status = hrt_bigint_mod(&am, a, mod);
     if (status != HRT_CRYPTO_OK) return status;
     status = hrt_bigint_mod(&bm, b, mod);
     if (status != HRT_CRYPTO_OK) return status;
     if ((mod->limbs[0] & 1U) == 0U) {
-        hrt_bigint accum{};
+        hrt_bigint accum;
+        memset(&accum, 0, sizeof accum);
         const size_t bits = hrt_bigint_bit_len(&bm);
         for (size_t bit = bits; bit > 0U; --bit) {
             status = hrt_bigint_detail_add_mod(&accum, &accum, &accum, mod);
@@ -189,19 +193,24 @@ static inline hrt_status hrt_bigint_mul_mod(hrt_bigint* out,
     }
     const size_t k = hrt_bigint_limb_len(mod);
     const uint32_t n0inv = hrt_bigint_detail_n0inv(mod->limbs[0]);
-    hrt_bigint rr{};
+    hrt_bigint rr;
+    memset(&rr, 0, sizeof rr);
     status = hrt_bigint_detail_mont_rr(&rr, mod, k);
     if (status != HRT_CRYPTO_OK) return status;
-    hrt_bigint a_m{};
-    hrt_bigint b_m{};
+    hrt_bigint a_m;
+    memset(&a_m, 0, sizeof a_m);
+    hrt_bigint b_m;
+    memset(&b_m, 0, sizeof b_m);
     status = hrt_bigint_detail_mont_mul(&a_m, &am, &rr, mod, k, n0inv);
     if (status != HRT_CRYPTO_OK) return status;
     status = hrt_bigint_detail_mont_mul(&b_m, &bm, &rr, mod, k, n0inv);
     if (status != HRT_CRYPTO_OK) return status;
-    hrt_bigint product{};
+    hrt_bigint product;
+    memset(&product, 0, sizeof product);
     status = hrt_bigint_detail_mont_mul(&product, &a_m, &b_m, mod, k, n0inv);
     if (status != HRT_CRYPTO_OK) return status;
-    hrt_bigint one{};
+    hrt_bigint one;
+    memset(&one, 0, sizeof one);
     one.limbs[0] = 1U;
     return hrt_bigint_detail_mont_mul(out, &product, &one, mod, k, n0inv);
 }
@@ -218,12 +227,14 @@ static inline hrt_status hrt_bigint_modexp(hrt_bigint* out,
         hrt_bigint_zero(out);
         return HRT_CRYPTO_OK;
     }
-    hrt_bigint base_mod{};
+    hrt_bigint base_mod;
+    memset(&base_mod, 0, sizeof base_mod);
     hrt_status status = hrt_bigint_mod(&base_mod, base, modulus);
     if (status != HRT_CRYPTO_OK) return status;
     const size_t bits = hrt_bigint_bit_len(exponent);
     if ((modulus->limbs[0] & 1U) == 0U) {
-        hrt_bigint result{};
+        hrt_bigint result;
+        memset(&result, 0, sizeof result);
         result.limbs[0] = 1U;
         for (size_t bit = bits; bit > 0U; --bit) {
             status = hrt_bigint_mul_mod(&result, &result, &result, modulus);
@@ -239,19 +250,24 @@ static inline hrt_status hrt_bigint_modexp(hrt_bigint* out,
     }
     const size_t k = hrt_bigint_limb_len(modulus);
     const uint32_t n0inv = hrt_bigint_detail_n0inv(modulus->limbs[0]);
-    hrt_bigint rr{};
+    hrt_bigint rr;
+    memset(&rr, 0, sizeof rr);
     status = hrt_bigint_detail_mont_rr(&rr, modulus, k);
     if (status != HRT_CRYPTO_OK) return status;
-    hrt_bigint one{};
+    hrt_bigint one;
+    memset(&one, 0, sizeof one);
     one.limbs[0] = 1U;
-    hrt_bigint result_m{};
-    hrt_bigint base_m{};
+    hrt_bigint result_m;
+    memset(&result_m, 0, sizeof result_m);
+    hrt_bigint base_m;
+    memset(&base_m, 0, sizeof base_m);
     status = hrt_bigint_detail_mont_mul(&result_m, &one, &rr, modulus, k, n0inv);
     if (status != HRT_CRYPTO_OK) return status;
     status = hrt_bigint_detail_mont_mul(&base_m, &base_mod, &rr, modulus, k, n0inv);
     if (status != HRT_CRYPTO_OK) return status;
     for (size_t bit = bits; bit > 0U; --bit) {
-        hrt_bigint next{};
+        hrt_bigint next;
+        memset(&next, 0, sizeof next);
         status = hrt_bigint_detail_mont_mul(&next, &result_m, &result_m, modulus, k, n0inv);
         if (status != HRT_CRYPTO_OK) return status;
         result_m = next;

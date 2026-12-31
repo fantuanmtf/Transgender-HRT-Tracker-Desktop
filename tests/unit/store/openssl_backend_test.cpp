@@ -1,6 +1,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 
@@ -96,7 +97,7 @@ TEST(openssl_cms_roundtrip_wrong_password_duress_and_tamper) {
     const auto bad = open_openssl_envelope(tampered, password);
     if (bad.ok()) EXPECT_EQ(bad.value().status, OpenSslOpenStatus::corrupt);
 
-    const auto again = seal_openssl_vault_with_metadata(vault, opened.value().metadata);
+    const auto again = seal_openssl_vault_with_metadata(vault, opened.value().metadata, password);
     ASSERT_TRUE(again.ok());
     EXPECT_NE(sealed.value(), again.value());
     const auto reopened = open_openssl_envelope(again.value(), password);
@@ -115,6 +116,63 @@ TEST(openssl_metadata_rejects_bad_arguments) {
         EXPECT_FALSE(
             create_openssl_vault_bytes(sample_vault(), "password", "password").ok());
     }
+    std::filesystem::remove_all(dir, ec);
+}
+
+TEST(openssl_cms_rejects_forged_payload_and_uses_strong_kdf) {
+    if (!probe_openssl_cms().ok()) return;
+    const std::string password = "correct horse battery staple";
+    const std::string duress = "duress code 9876";
+    const Vault vault = sample_vault();
+    const auto sealed = create_openssl_vault_bytes(vault, password, duress);
+    ASSERT_TRUE(sealed.ok());
+    const auto opened = open_openssl_envelope(sealed.value(), password);
+    ASSERT_TRUE(opened.ok());
+    ASSERT_EQ(opened.value().status, OpenSslOpenStatus::opened);
+
+    const auto dir = std::filesystem::temp_directory_path() / "hrt-ossl-forge-test";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+    const auto cert = dir / "cert.pem";
+    const auto plain = dir / "plain.json";
+    const auto cipher = dir / "cipher.der";
+    const auto key = dir / "key.pem";
+    {
+        std::ofstream out(cert, std::ios::binary);
+        out << opened.value().metadata.cert_pem;
+    }
+    Vault forged = vault;
+    forged.profile.age_years = 99;
+    const std::string json = encode_vault(forged).value();
+    {
+        std::ofstream out(plain, std::ios::binary);
+        out << json;
+    }
+    const auto enc = run_process("openssl",
+                                 {"cms", "-encrypt", "-aes-256-gcm", "-binary", "-outform", "DER",
+                                  "-in", plain.string(), "-out", cipher.string(), cert.string()},
+                                 {});
+    ASSERT_TRUE(enc.ok());
+    ASSERT_EQ(enc.value().exit_code, 0);
+    std::ifstream in(cipher, std::ios::binary);
+    const std::string forged_cipher((std::istreambuf_iterator<char>(in)),
+                                    std::istreambuf_iterator<char>());
+    const auto container = decode_sealed_container(sealed.value()).value();
+    const auto forged_container = encode_sealed_container(
+        StorageMode::openssl, container.metadata,
+        std::vector<std::uint8_t>(forged_cipher.begin(), forged_cipher.end()));
+    ASSERT_TRUE(forged_container.ok());
+    const auto bad = open_openssl_envelope(forged_container.value(), password);
+    if (bad.ok()) EXPECT_EQ(bad.value().status, OpenSslOpenStatus::corrupt);
+
+    {
+        std::ofstream out(key, std::ios::binary);
+        out << opened.value().metadata.key_pem;
+    }
+    const auto asn1 = run_process("openssl", {"asn1parse", "-in", key.string()}, {});
+    ASSERT_TRUE(asn1.ok());
+    EXPECT_TRUE(asn1.value().out.find("0927C0") != std::string::npos);
     std::filesystem::remove_all(dir, ec);
 }
 #endif

@@ -6,6 +6,8 @@
 #include <cstring>
 #include <span>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "hrt/base/result.h"
 #include "hrt/crypto/aes_gcm.h"
@@ -32,6 +34,14 @@ inline constexpr char kSlotAadLabel[] = "HRTV1-SLOT";
 inline constexpr std::size_t kSlotKeyLabelBytes = 13;
 inline constexpr std::size_t kSlotAadBytes = 10;
 inline constexpr std::size_t kTokenBytes = 40;
+inline constexpr char kIntegrityLabel[] = "HRTV1-OSSLINTEGRITY";
+inline constexpr std::size_t kIntegrityLabelBytes = sizeof(kIntegrityLabel) - 1;
+
+inline hrt_status derive_integrity_key(std::uint8_t out[32], const std::uint8_t base[32]) {
+    return hrt_hmac_sha256(out, base, 32,
+                           reinterpret_cast<const std::uint8_t*>(kIntegrityLabel),
+                           kIntegrityLabelBytes);
+}
 
 inline hrt_status derive_slot_key(std::uint8_t out[32], const std::uint8_t base[32],
                                   std::uint8_t index) {
@@ -81,6 +91,46 @@ inline Result<OpenSslMetadata> encode_openssl_metadata(const OpenSslMetadata& me
         return Result<OpenSslMetadata>::err(ErrorCode::corrupt_data, "invalid OpenSSL metadata");
     }
     return Result<OpenSslMetadata>::ok(metadata);
+}
+
+inline Result<std::vector<std::uint8_t>> encode_openssl_metadata_bytes(
+    const OpenSslMetadata& metadata) {
+    const auto checked = encode_openssl_metadata(metadata);
+    if (!checked.ok()) {
+        return Result<std::vector<std::uint8_t>>::err(checked.error().code, checked.error().message);
+    }
+    std::vector<std::uint8_t> meta;
+    meta.reserve(312 + metadata.cert_pem.size() + metadata.key_pem.size());
+    const auto push_be32 = [&meta](std::uint32_t value) {
+        std::uint8_t bytes[4] = {};
+        hrt_store_be32(bytes, value);
+        meta.insert(meta.end(), bytes, bytes + 4);
+    };
+    meta.insert(meta.end(), metadata.salt.begin(), metadata.salt.end());
+    push_be32(metadata.iterations);
+    for (const OwnSlot& slot : metadata.slots) {
+        meta.insert(meta.end(), slot.nonce.begin(), slot.nonce.end());
+        meta.insert(meta.end(), slot.ciphertext.begin(), slot.ciphertext.end());
+        meta.insert(meta.end(), slot.tag.begin(), slot.tag.end());
+    }
+    push_be32(static_cast<std::uint32_t>(metadata.cert_pem.size()));
+    meta.insert(meta.end(), metadata.cert_pem.begin(), metadata.cert_pem.end());
+    push_be32(static_cast<std::uint32_t>(metadata.key_pem.size()));
+    meta.insert(meta.end(), metadata.key_pem.begin(), metadata.key_pem.end());
+    return Result<std::vector<std::uint8_t>>::ok(std::move(meta));
+}
+
+inline hrt_status compute_openssl_auth_tag(std::array<std::uint8_t, 32>& out,
+                                           const std::uint8_t integrity_key[32],
+                                           std::span<const std::uint8_t> header,
+                                           std::span<const std::uint8_t> meta_zero,
+                                           std::string_view ciphertext) {
+    std::vector<std::uint8_t> data;
+    data.reserve(header.size() + meta_zero.size() + ciphertext.size());
+    data.insert(data.end(), header.begin(), header.end());
+    data.insert(data.end(), meta_zero.begin(), meta_zero.end());
+    data.insert(data.end(), ciphertext.begin(), ciphertext.end());
+    return hrt_hmac_sha256(out.data(), integrity_key, 32, data.data(), data.size());
 }
 
 inline Result<OpenSslMetadata> decode_openssl_metadata(std::span<const std::uint8_t> bytes) {

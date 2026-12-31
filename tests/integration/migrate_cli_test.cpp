@@ -67,7 +67,7 @@ TEST(key_migrate_plaintext_own_roundtrip_and_guards) {
 
     const auto to_own = hrt_test::run_cli_with_input(
         {"--vault", path.string(), "key", "migrate", "--to", "own"},
-        password + "\n" + password + "\n" + duress + "\n" + duress + "\n" + "yes\n");
+        password + "\n" + password + "\n" + duress + "\n" + duress + "\n" + "yes\n" + "yes\n");
     EXPECT_EQ(to_own.exit_code, 0);
     EXPECT_TRUE(to_own.out.find("Migrated vault to own at") != std::string::npos);
     EXPECT_TRUE(to_own.out.find(password) == std::string::npos);
@@ -121,7 +121,7 @@ TEST(key_migrate_openssl_roundtrip_when_available) {
     const std::string password = "openssl migrate pass";
     const auto to_ssl = hrt_test::run_cli_with_input(
         {"--vault", path.string(), "key", "migrate", "--to", "openssl"},
-        password + "\n" + password + "\n\n" + "yes\n");
+        password + "\n" + password + "\n\n" + "yes\n" + "yes\n");
     EXPECT_EQ(to_ssl.exit_code, 0);
     ASSERT_TRUE(detect_vault_file_mode(path).ok());
     EXPECT_EQ(detect_vault_file_mode(path).value(), StorageMode::openssl);
@@ -163,7 +163,7 @@ TEST(key_migrate_gpg_roundtrip_when_available) {
 
     const auto to_gpg = hrt_test::run_cli_with_input(
         {"--vault", path.string(), "key", "migrate", "--to", "gpg"},
-        fingerprint + "\nyes\n");
+        fingerprint + "\nyes\nyes\n");
     EXPECT_EQ(to_gpg.exit_code, 0);
     ASSERT_TRUE(detect_vault_file_mode(path).ok());
     EXPECT_EQ(detect_vault_file_mode(path).value(), StorageMode::gpg_pqc);

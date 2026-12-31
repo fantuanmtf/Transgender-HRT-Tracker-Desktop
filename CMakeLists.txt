@@ -66,6 +66,7 @@ if(BUILD_TESTING)
         tests/unit/store/vault_io_test.cpp
         tests/unit/app/vault_session_test.cpp
         tests/unit/crypto/c11_crypto_test.c
+        tests/unit/crypto/c11_all_headers_test.c
         tests/unit/crypto/crypto_common_test.cpp
         tests/unit/crypto/sha256_test.cpp
         tests/unit/crypto/sha512_test.cpp
@@ -86,8 +87,9 @@ if(BUILD_TESTING)
     target_compile_definitions(hrt_tests PRIVATE HRT_CLI_PATH="$<TARGET_FILE:hrt_cli>")
     target_link_libraries(hrt_tests PRIVATE hrt)
     target_compile_options(hrt_tests PRIVATE ${HRT_WARNINGS} ${HRT_SANITIZER_FLAGS})
-    set_source_files_properties(tests/unit/crypto/c11_crypto_test.c PROPERTIES
-        COMPILE_OPTIONS "${HRT_C_WARNINGS};${HRT_SANITIZER_FLAGS}")
+    set_source_files_properties(tests/unit/crypto/c11_crypto_test.c
+                                tests/unit/crypto/c11_all_headers_test.c PROPERTIES
+        COMPILE_OPTIONS "-std=c11;${HRT_C_WARNINGS};${HRT_SANITIZER_FLAGS}")
     target_link_options(hrt_tests PRIVATE ${HRT_SANITIZER_FLAGS})
     add_test(NAME hrt_tests COMMAND hrt_tests)
 endif()

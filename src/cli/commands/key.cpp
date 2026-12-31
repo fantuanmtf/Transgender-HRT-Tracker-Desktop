@@ -308,11 +308,26 @@ int cmd_key_migrate(const CliArgs& args, CliContext& ctx) {
         return fail(ctx, old_bytes.error().code, old_bytes.error().message);
     }
     const std::filesystem::path backup_path = ctx.vault_path.string() + ".bak";
-    const Status backup_written = write_text_file_atomic(backup_path, old_bytes.value());
-    if (!backup_written.ok()) {
-        std::error_code ec;
-        std::filesystem::remove(temp_path, ec);
-        return fail(ctx, backup_written.error().code, backup_written.error().message);
+    bool write_backup = true;
+    if (session.value().mode == StorageMode::plaintext && target_mode != StorageMode::plaintext) {
+        const auto backup_answer = read_line(
+            std::cin, ctx.out,
+            "Backup unencrypted vault to " + backup_path.string() + "? Type yes to confirm: ");
+        if (!backup_answer.ok()) {
+            std::error_code ec;
+            std::filesystem::remove(temp_path, ec);
+            return fail(ctx, backup_answer.error().code, backup_answer.error().message);
+        }
+        write_backup = backup_answer.value() == "yes";
+        if (!write_backup) ctx.out << "Backup skipped.\n";
+    }
+    if (write_backup) {
+        const Status backup_written = write_text_file_atomic(backup_path, old_bytes.value());
+        if (!backup_written.ok()) {
+            std::error_code ec;
+            std::filesystem::remove(temp_path, ec);
+            return fail(ctx, backup_written.error().code, backup_written.error().message);
+        }
     }
     const Status replaced = write_text_file_atomic(ctx.vault_path, new_bytes);
     if (!replaced.ok()) {

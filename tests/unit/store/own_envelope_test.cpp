@@ -146,3 +146,47 @@ TEST(own_envelope_rejects_bad_arguments_and_unused_duress) {
     for (std::uint8_t b : meta.slots[1].ciphertext) slot1_zero = slot1_zero && (b == 0);
     EXPECT_FALSE(slot1_zero);
 }
+
+TEST(own_envelope_rejects_forged_payload_without_password) {
+    const auto priv = fixture_private();
+    const auto sealed = seal_own_vault_with_key(sample_vault(), priv, kPassword, kDuress).value();
+    auto container = decode_sealed_container(sealed).value();
+    auto meta = decode_own_metadata(container.metadata).value();
+    Vault forged = sample_vault();
+    forged.profile.age_years = 99;
+    const std::string json = encode_vault(forged).value();
+    OwnMetadata zero = meta;
+    for (OwnSlot& slot : zero.slots) slot = OwnSlot{};
+    std::array<std::uint8_t, kOwnMetadataSize> zero_bytes = {};
+    encode_own_metadata(zero, zero_bytes);
+    const auto header = make_sealed_header(StorageMode::own_aes_rsa, kOwnMetadataSize);
+    std::vector<std::uint8_t> aad(header.begin(), header.end());
+    aad.insert(aad.end(), zero_bytes.begin(), zero_bytes.end());
+
+    std::array<std::uint8_t, 32> dek = {};
+    std::array<std::uint8_t, 32> seed = {};
+    std::array<std::uint8_t, 12> nonce = {};
+    EXPECT_EQ(hrt_rng_bytes(dek.data(), dek.size()), HRT_CRYPTO_OK);
+    EXPECT_EQ(hrt_rng_bytes(seed.data(), seed.size()), HRT_CRYPTO_OK);
+    EXPECT_EQ(hrt_rng_bytes(nonce.data(), nonce.size()), HRT_CRYPTO_OK);
+    hrt_rsa_public_key pub{};
+    std::memcpy(pub.n, meta.n.data(), sizeof pub.n);
+    pub.e = meta.e;
+    std::array<std::uint8_t, 512> wrapped = {};
+    EXPECT_EQ(hrt_rsa_oaep_encrypt(&pub, dek.data(), dek.size(), seed.data(), wrapped.data()),
+              HRT_CRYPTO_OK);
+    meta.wrapped_dek = wrapped;
+    meta.payload_nonce = nonce;
+    std::vector<std::uint8_t> cipher(json.size() + 16);
+    EXPECT_EQ(hrt_aes256_gcm_encrypt(dek.data(), nonce.data(), aad.data(), aad.size(),
+                                     reinterpret_cast<const std::uint8_t*>(json.data()), json.size(),
+                                     cipher.data(), cipher.data() + json.size()),
+              HRT_CRYPTO_OK);
+    std::array<std::uint8_t, kOwnMetadataSize> final_meta = {};
+    encode_own_metadata(meta, final_meta);
+    const std::vector<std::uint8_t> meta_vec(final_meta.begin(), final_meta.end());
+    const auto forged_sealed =
+        encode_sealed_container(StorageMode::own_aes_rsa, meta_vec, cipher).value();
+    const OwnOpenResult opened = open_own_envelope(forged_sealed, kPassword);
+    EXPECT_EQ(opened.status, OwnOpenStatus::corrupt);
+}

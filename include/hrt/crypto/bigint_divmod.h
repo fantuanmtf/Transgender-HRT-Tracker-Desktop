@@ -15,7 +15,8 @@ static inline hrt_status hrt_bigint_divmod(hrt_bigint* quotient, hrt_bigint* rem
         return HRT_CRYPTO_ERR_INVALID;
     }
     if (hrt_bigint_is_zero(denominator)) return HRT_CRYPTO_ERR_INVALID;
-    hrt_bigint q{};
+    hrt_bigint q;
+    memset(&q, 0, sizeof q);
     uint32_t rem[HRT_BIGINT_LIMBS + 1U] = {0};
     const size_t bits = hrt_bigint_bit_len(numerator);
     for (size_t bit = bits; bit > 0U; --bit) {
@@ -66,8 +67,10 @@ static inline hrt_status hrt_bigint_divmod(hrt_bigint* quotient, hrt_bigint* rem
 static inline hrt_status hrt_bigint_mod(hrt_bigint* out, const hrt_bigint* value,
                                         const hrt_bigint* modulus) {
     if (out == NULL || value == NULL || modulus == NULL) return HRT_CRYPTO_ERR_INVALID;
-    hrt_bigint q{};
-    hrt_bigint r{};
+    hrt_bigint q;
+    memset(&q, 0, sizeof q);
+    hrt_bigint r;
+    memset(&r, 0, sizeof r);
     const hrt_status status = hrt_bigint_divmod(&q, &r, value, modulus);
     if (status != HRT_CRYPTO_OK) return status;
     *out = r;

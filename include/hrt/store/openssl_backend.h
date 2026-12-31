@@ -24,6 +24,7 @@
 #include "hrt/crypto/rng_os.h"
 #include "hrt/crypto/wipe.h"
 #include "hrt/store/own_slots.h"
+#include "hrt/store/openssl_cms.h"
 #include "hrt/store/openssl_metadata.h"
 #include "hrt/store/sealed_format.h"
 #include "hrt/store/vault.h"
@@ -44,146 +45,7 @@ struct OpenSslOpenResult {
     OpenSslMetadata metadata;
 };
 
-namespace openssl_detail {
 
-
-inline void wipe_string(std::string& value) {
-    if (!value.empty()) hrt_secure_zero(value.data(), value.size());
-    value.clear();
-}
-
-inline std::string path_string(const std::filesystem::path& path) {
-    return path.string();
-}
-
-inline bool write_private_file(const std::filesystem::path& path, std::string_view data) {
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out) return false;
-    out.write(data.data(), static_cast<std::streamsize>(data.size()));
-    out.close();
-    if (!out) return false;
-#ifndef _WIN32
-    (void)::chmod(path.c_str(), 0600);
-#endif
-    return true;
-}
-
-inline Result<std::string> read_file(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return Result<std::string>::err(ErrorCode::io_error, "cannot read temporary file");
-    std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (in.bad()) return Result<std::string>::err(ErrorCode::io_error, "cannot read temporary file");
-    return Result<std::string>::ok(std::move(data));
-}
-
-struct TempDir {
-    std::filesystem::path path;
-    TempDir() = default;
-    TempDir(const TempDir&) = delete;
-    TempDir& operator=(const TempDir&) = delete;
-    TempDir(TempDir&& other) noexcept : path(std::move(other.path)) { other.path.clear(); }
-    TempDir& operator=(TempDir&& other) noexcept {
-        if (this != &other) {
-            cleanup();
-            path = std::move(other.path);
-            other.path.clear();
-        }
-        return *this;
-    }
-    ~TempDir() { cleanup(); }
-    void cleanup() {
-        if (!path.empty()) {
-            std::error_code ec;
-            std::filesystem::remove_all(path, ec);
-            path.clear();
-        }
-    }
-};
-
-inline Result<TempDir> make_temp_dir() {
-    std::error_code ec;
-    const auto base = std::filesystem::temp_directory_path(ec);
-    if (ec) return Result<TempDir>::err(ErrorCode::io_error, "cannot locate temporary directory");
-    for (int attempt = 0; attempt < 50; ++attempt) {
-        std::uint8_t random[8] = {};
-        if (hrt_rng_bytes(random, sizeof random) != HRT_CRYPTO_OK) {
-            return Result<TempDir>::err(ErrorCode::internal, "random generator failed");
-        }
-        static constexpr char kHex[] = "0123456789abcdef";
-        std::string suffix;
-        for (std::uint8_t b : random) {
-            suffix.push_back(kHex[b >> 4]);
-            suffix.push_back(kHex[b & 0x0fU]);
-        }
-        const auto candidate = base / ("hrt-openssl-" + suffix);
-        if (std::filesystem::create_directory(candidate, ec)) {
-#ifndef _WIN32
-            (void)::chmod(candidate.c_str(), 0700);
-#endif
-            TempDir result;
-            result.path = candidate;
-            return Result<TempDir>::ok(std::move(result));
-        }
-        if (ec) return Result<TempDir>::err(ErrorCode::io_error, "cannot create private temp directory");
-    }
-    return Result<TempDir>::err(ErrorCode::io_error, "cannot create private temp directory");
-}
-
-inline Result<void> encrypt_cms(const std::string& cert_pem, std::string_view plaintext,
-                                std::string& ciphertext, const std::string& program) {
-    std::error_code ec;
-    auto temp_res = make_temp_dir();
-    if (!temp_res.ok()) return Result<void>::err(temp_res.error().code, temp_res.error().message);
-    TempDir temp = std::move(temp_res.value());
-    const auto cert = temp.path / "cert.pem";
-    const auto plain = temp.path / "plain.json";
-    const auto cipher = temp.path / "cipher.der";
-    if (!write_private_file(cert, cert_pem) || !write_private_file(plain, plaintext)) {
-        return Result<void>::err(ErrorCode::io_error, "cannot write OpenSSL temporary input");
-    }
-    const auto run = run_process(program,
-                                 {"cms", "-encrypt", "-aes-256-gcm", "-binary", "-outform", "DER",
-                                  "-in", path_string(plain), "-out", path_string(cipher),
-                                  path_string(cert)},
-                                 {});
-    if (!run.ok()) return Result<void>::err(run.error().code, run.error().message);
-    if (run.value().exit_code != 0) {
-        return Result<void>::err(ErrorCode::unsupported,
-                                 "OpenSSL CMS AES-256-GCM encryption failed");
-    }
-    const auto data = read_file(cipher);
-    if (!data.ok()) return Result<void>::err(data.error().code, data.error().message);
-    ciphertext = data.value();
-    return Result<void>::success();
-}
-
-inline Result<std::string> decrypt_cms(const std::string& key_pem, std::string_view ciphertext,
-                                       std::string_view password, const std::string& program) {
-    auto temp_res = make_temp_dir();
-    if (!temp_res.ok()) return Result<std::string>::err(temp_res.error().code, temp_res.error().message);
-    TempDir temp = std::move(temp_res.value());
-    const auto key = temp.path / "key.pem";
-    const auto cipher = temp.path / "cipher.der";
-    const auto plain = temp.path / "plain.json";
-    if (!write_private_file(key, key_pem) || !write_private_file(cipher, ciphertext)) {
-        return Result<std::string>::err(ErrorCode::io_error, "cannot write OpenSSL temporary input");
-    }
-    std::string stdin_text(password);
-    stdin_text.push_back('\n');
-    const auto run = run_process(program,
-                                 {"cms", "-decrypt", "-inform", "DER", "-in", path_string(cipher),
-                                  "-inkey", path_string(key), "-passin", "stdin", "-out",
-                                  path_string(plain)},
-                                 stdin_text);
-    wipe_string(stdin_text);
-    if (!run.ok()) return Result<std::string>::err(run.error().code, run.error().message);
-    if (run.value().exit_code != 0) {
-        return Result<std::string>::err(ErrorCode::corrupt_data, "OpenSSL CMS decryption failed");
-    }
-    return read_file(plain);
-}
-
-}  // namespace openssl_detail
 
 inline Result<void> probe_openssl_cms(const std::string& program = "openssl") {
     using namespace openssl_detail;
@@ -191,6 +53,7 @@ inline Result<void> probe_openssl_cms(const std::string& program = "openssl") {
     if (!temp_res.ok()) return Result<void>::err(temp_res.error().code, temp_res.error().message);
     TempDir temp = std::move(temp_res.value());
     const auto key = temp.path / "key.pem";
+    const auto key_plain = temp.path / "key.plain";
     const auto cert = temp.path / "cert.pem";
     const auto plain = temp.path / "plain";
     const auto cipher = temp.path / "cipher.der";
@@ -201,11 +64,25 @@ inline Result<void> probe_openssl_cms(const std::string& program = "openssl") {
     }
     const auto gen = run_process(program,
                                  {"genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
-                                  "-aes-256-cbc", "-pass", "stdin", "-out", path_string(key)},
-                                 pass);
+                                  "-out", path_string(key_plain)},
+                                 {});
     if (!gen.ok()) return Result<void>::err(gen.error().code, gen.error().message);
     if (gen.value().exit_code != 0) {
         return Result<void>::err(ErrorCode::unsupported, "OpenSSL key generation is unavailable");
+    }
+    const auto protect = run_process(program,
+                                     {"pkcs8", "-topk8", "-v2", "aes-256-cbc", "-iter", "600000",
+                                      "-in", path_string(key_plain), "-out", path_string(key),
+                                      "-passout", "stdin"},
+                                     pass);
+    if (!protect.ok()) return Result<void>::err(protect.error().code, protect.error().message);
+    if (protect.value().exit_code != 0) {
+        return Result<void>::err(ErrorCode::unsupported,
+                                 "OpenSSL PKCS#8 key encryption is unavailable");
+    }
+    {
+        std::error_code cleanup_ec;
+        std::filesystem::remove(key_plain, cleanup_ec);
     }
     const auto req = run_process(program,
                                  {"req", "-new", "-x509", "-key", path_string(key), "-passin",
@@ -244,34 +121,55 @@ inline Result<void> probe_openssl_cms(const std::string& program = "openssl") {
 }
 
 inline Result<std::string> seal_openssl_vault_with_metadata(
-    const Vault& vault, const OpenSslMetadata& metadata, const std::string& program = "openssl") {
+    const Vault& vault, const OpenSslMetadata& metadata, std::string_view password,
+    const std::string& program = "openssl") {
     using namespace openssl_detail;
+    if (password.empty()) {
+        return Result<std::string>::err(ErrorCode::invalid_argument,
+                                        "OpenSSL vault password must not be empty");
+    }
     const auto checked = encode_openssl_metadata(metadata);
     if (!checked.ok()) return Result<std::string>::err(checked.error().code, checked.error().message);
-    const auto encoded = encode_vault(vault);
+    auto encoded = encode_vault(vault);
     if (!encoded.ok()) return Result<std::string>::err(encoded.error().code, encoded.error().message);
     std::string cipher;
     const auto encrypted = encrypt_cms(metadata.cert_pem, encoded.value(), cipher, program);
+    hrt_secure_zero(encoded.value().data(), encoded.value().size());
     if (!encrypted.ok()) return Result<std::string>::err(encrypted.error().code, encrypted.error().message);
-    std::vector<std::uint8_t> meta;
-    const auto push_be32 = [&meta](std::uint32_t value) {
-        std::uint8_t bytes[4] = {};
-        hrt_store_be32(bytes, value);
-        meta.insert(meta.end(), bytes, bytes + 4);
-    };
-    meta.insert(meta.end(), metadata.salt.begin(), metadata.salt.end());
-    push_be32(metadata.iterations);
-    for (const OwnSlot& slot : metadata.slots) {
-        meta.insert(meta.end(), slot.nonce.begin(), slot.nonce.end());
-        meta.insert(meta.end(), slot.ciphertext.begin(), slot.ciphertext.end());
-        meta.insert(meta.end(), slot.tag.begin(), slot.tag.end());
+    OpenSslMetadata final_meta = metadata;
+    OpenSslMetadata zero_meta = metadata;
+    for (OwnSlot& slot : zero_meta.slots) slot = OwnSlot{};
+    const auto meta_zero = encode_openssl_metadata_bytes(zero_meta);
+    if (!meta_zero.ok()) return Result<std::string>::err(meta_zero.error().code, meta_zero.error().message);
+    const auto header = make_sealed_header(StorageMode::openssl,
+                                           static_cast<std::uint32_t>(meta_zero.value().size()));
+    std::uint8_t base[32] = {};
+    std::uint8_t integrity[32] = {};
+    std::array<std::uint8_t, 32> auth_tag{};
+    if (hrt_pbkdf2_hmac_sha256(base, reinterpret_cast<const std::uint8_t*>(password.data()),
+                               password.size(), metadata.salt.data(), metadata.salt.size(),
+                               metadata.iterations, 32) != HRT_CRYPTO_OK ||
+        derive_integrity_key(integrity, base) != HRT_CRYPTO_OK ||
+        compute_openssl_auth_tag(auth_tag, integrity, header, meta_zero.value(), cipher) !=
+            HRT_CRYPTO_OK) {
+        hrt_secure_zero(base, sizeof base);
+        hrt_secure_zero(integrity, sizeof integrity);
+        return Result<std::string>::err(ErrorCode::internal, "OpenSSL integrity setup failed");
     }
-    push_be32(static_cast<std::uint32_t>(metadata.cert_pem.size()));
-    meta.insert(meta.end(), metadata.cert_pem.begin(), metadata.cert_pem.end());
-    push_be32(static_cast<std::uint32_t>(metadata.key_pem.size()));
-    meta.insert(meta.end(), metadata.key_pem.begin(), metadata.key_pem.end());
+    std::array<std::uint8_t, kTokenBytes> token{};
+    std::memcpy(token.data(), "HRT1REAL", 8);
+    std::memcpy(token.data() + 8, auth_tag.data(), 32);
+    const auto real_slot = make_slot(final_meta.slots[0], base, 0, token);
+    hrt_secure_zero(base, sizeof base);
+    hrt_secure_zero(integrity, sizeof integrity);
+    hrt_secure_zero(token.data(), token.size());
+    if (!real_slot.ok()) {
+        return Result<std::string>::err(real_slot.error().code, real_slot.error().message);
+    }
+    const auto meta = encode_openssl_metadata_bytes(final_meta);
+    if (!meta.ok()) return Result<std::string>::err(meta.error().code, meta.error().message);
     const std::vector<std::uint8_t> bytes(cipher.begin(), cipher.end());
-    return encode_sealed_container(StorageMode::openssl, meta, bytes);
+    return encode_sealed_container(StorageMode::openssl, meta.value(), bytes);
 }
 
 inline Result<OpenSslOpenResult> open_openssl_envelope(std::string_view bytes,
@@ -304,6 +202,7 @@ inline Result<OpenSslOpenResult> open_openssl_envelope(std::string_view bytes,
     bool real = false;
     bool duress = false;
     bool bad = false;
+    std::array<std::uint8_t, 32> real_tag{};
     for (std::size_t i = 0; i < kOwnSlotCount; ++i) {
         std::uint8_t slot_key[32] = {};
         std::uint8_t aad[kSlotAadBytes + 1] = {};
@@ -324,7 +223,12 @@ inline Result<OpenSslOpenResult> open_openssl_envelope(std::string_view bytes,
         static constexpr std::uint8_t kReal[8] = {'H', 'R', 'T', '1', 'R', 'E', 'A', 'L'};
         static constexpr std::uint8_t kWipe[8] = {'H', 'R', 'T', '1', 'W', 'I', 'P', 'E'};
         if (hrt_ct_equal(token, kReal, 8) == 1) {
-            real = true;
+            if (real) {
+                bad = true;
+            } else {
+                real = true;
+                std::memcpy(real_tag.data(), token + 8, 32);
+            }
         } else if (hrt_ct_equal(token, kWipe, 8) == 1 && is_all_zero(token + 8, 32)) {
             duress = true;
         } else {
@@ -332,22 +236,43 @@ inline Result<OpenSslOpenResult> open_openssl_envelope(std::string_view bytes,
         }
         hrt_secure_zero(token, sizeof token);
     }
-    hrt_secure_zero(base, sizeof base);
     if (bad || (real && duress)) {
+        hrt_secure_zero(base, sizeof base);
         result.status = OpenSslOpenStatus::corrupt;
         return Result<OpenSslOpenResult>::ok(result);
     }
     if (duress) {
+        hrt_secure_zero(base, sizeof base);
         result.status = OpenSslOpenStatus::duress;
         return Result<OpenSslOpenResult>::ok(result);
     }
     if (!real) {
+        hrt_secure_zero(base, sizeof base);
         result.status = OpenSslOpenStatus::wrong_password;
         return Result<OpenSslOpenResult>::ok(result);
     }
     const std::string cipher(reinterpret_cast<const char*>(container.value().ciphertext.data()),
                              container.value().ciphertext.size());
-    const auto plain = decrypt_cms(metadata.value().key_pem, cipher, password, program);
+    OpenSslMetadata zero_meta = metadata.value();
+    for (OwnSlot& slot : zero_meta.slots) slot = OwnSlot{};
+    const auto meta_zero = encode_openssl_metadata_bytes(zero_meta);
+    std::uint8_t integrity[32] = {};
+    std::array<std::uint8_t, 32> expected{};
+    bool auth_ok = meta_zero.ok() &&
+                   derive_integrity_key(integrity, base) == HRT_CRYPTO_OK &&
+                   compute_openssl_auth_tag(
+                       expected, integrity,
+                       make_sealed_header(StorageMode::openssl,
+                                          static_cast<std::uint32_t>(meta_zero.value().size())),
+                       meta_zero.value(), cipher) == HRT_CRYPTO_OK &&
+                   hrt_ct_equal(real_tag.data(), expected.data(), 32) == 1;
+    hrt_secure_zero(base, sizeof base);
+    hrt_secure_zero(integrity, sizeof integrity);
+    if (!auth_ok) {
+        result.status = OpenSslOpenStatus::corrupt;
+        return Result<OpenSslOpenResult>::ok(result);
+    }
+    auto plain = decrypt_cms(metadata.value().key_pem, cipher, password, program);
     if (!plain.ok()) {
         if (plain.error().code == ErrorCode::not_found) {
             return Result<OpenSslOpenResult>::err(plain.error().code, plain.error().message);
@@ -355,10 +280,15 @@ inline Result<OpenSslOpenResult> open_openssl_envelope(std::string_view bytes,
         if (plain.error().code == ErrorCode::io_error) {
             return Result<OpenSslOpenResult>::err(plain.error().code, plain.error().message);
         }
+        const auto capability = probe_openssl_cms(program);
+        if (!capability.ok()) {
+            return Result<OpenSslOpenResult>::err(capability.error().code, capability.error().message);
+        }
         result.status = OpenSslOpenStatus::corrupt;
         return Result<OpenSslOpenResult>::ok(result);
     }
     const auto vault = decode_vault(plain.value());
+    hrt_secure_zero(plain.value().data(), plain.value().size());
     if (!vault.ok()) {
         result.status = OpenSslOpenStatus::corrupt;
         return Result<OpenSslOpenResult>::ok(result);
@@ -390,13 +320,14 @@ inline Result<std::string> create_openssl_vault_bytes(const Vault& vault, std::s
     if (!temp_res.ok()) return Result<std::string>::err(temp_res.error().code, temp_res.error().message);
     TempDir temp = std::move(temp_res.value());
     const auto key_path = temp.path / "key.pem";
+    const auto key_plain_path = temp.path / "key.plain";
     const auto cert_path = temp.path / "cert.pem";
     std::string pass_line(password);
     pass_line.push_back('\n');
     const auto gen = run_process(program,
                                  {"genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:4096",
-                                  "-aes-256-cbc", "-pass", "stdin", "-out", path_string(key_path)},
-                                 pass_line);
+                                  "-out", path_string(key_plain_path)},
+                                 {});
     if (!gen.ok()) {
         wipe_string(pass_line);
         return Result<std::string>::err(gen.error().code, gen.error().message);
@@ -404,6 +335,24 @@ inline Result<std::string> create_openssl_vault_bytes(const Vault& vault, std::s
     if (gen.value().exit_code != 0) {
         wipe_string(pass_line);
         return Result<std::string>::err(ErrorCode::unsupported, "OpenSSL RSA key generation failed");
+    }
+    const auto protect = run_process(program,
+                                     {"pkcs8", "-topk8", "-v2", "aes-256-cbc", "-iter", "600000",
+                                      "-in", path_string(key_plain_path), "-out", path_string(key_path),
+                                      "-passout", "stdin"},
+                                     pass_line);
+    if (!protect.ok()) {
+        wipe_string(pass_line);
+        return Result<std::string>::err(protect.error().code, protect.error().message);
+    }
+    if (protect.value().exit_code != 0) {
+        wipe_string(pass_line);
+        return Result<std::string>::err(ErrorCode::unsupported,
+                                        "OpenSSL PKCS#8 key encryption failed");
+    }
+    {
+        std::error_code cleanup_ec;
+        std::filesystem::remove(key_plain_path, cleanup_ec);
     }
     const auto req = run_process(program,
                                  {"req", "-new", "-x509", "-key", path_string(key_path), "-passin",
@@ -434,31 +383,12 @@ inline Result<std::string> create_openssl_vault_bytes(const Vault& vault, std::s
             return Result<std::string>::err(ErrorCode::internal, "random generator failed");
         }
     }
-    std::uint8_t base[32] = {};
-    if (hrt_pbkdf2_hmac_sha256(base, reinterpret_cast<const std::uint8_t*>(password.data()),
-                               password.size(), metadata.salt.data(), metadata.salt.size(),
-                               metadata.iterations, 32) != HRT_CRYPTO_OK) {
-        return Result<std::string>::err(ErrorCode::internal, "KDF failed");
-    }
-    std::array<std::uint8_t, kTokenBytes> token{};
-    std::memcpy(token.data(), "HRT1REAL", 8);
-    if (hrt_rng_bytes(token.data() + 8, 32) != HRT_CRYPTO_OK) {
-        hrt_secure_zero(base, sizeof base);
-        return Result<std::string>::err(ErrorCode::internal, "random generator failed");
-    }
-    const auto real_slot = make_slot(metadata.slots[0], base, 0, token);
-    hrt_secure_zero(token.data(), token.size());
-    if (!real_slot.ok()) {
-        hrt_secure_zero(base, sizeof base);
-        return Result<std::string>::err(real_slot.error().code, real_slot.error().message);
-    }
     if (duress.has_value()) {
         std::uint8_t duress_base[32] = {};
         if (hrt_pbkdf2_hmac_sha256(
                 duress_base, reinterpret_cast<const std::uint8_t*>(duress->data()), duress->size(),
                 metadata.salt.data(), metadata.salt.size(), metadata.iterations, 32) !=
             HRT_CRYPTO_OK) {
-            hrt_secure_zero(base, sizeof base);
             return Result<std::string>::err(ErrorCode::internal, "duress KDF failed");
         }
         std::array<std::uint8_t, kTokenBytes> duress_token{};
@@ -467,12 +397,10 @@ inline Result<std::string> create_openssl_vault_bytes(const Vault& vault, std::s
         hrt_secure_zero(duress_base, sizeof duress_base);
         hrt_secure_zero(duress_token.data(), duress_token.size());
         if (!duress_slot.ok()) {
-            hrt_secure_zero(base, sizeof base);
             return Result<std::string>::err(duress_slot.error().code, duress_slot.error().message);
         }
     }
-    hrt_secure_zero(base, sizeof base);
-    return seal_openssl_vault_with_metadata(vault, metadata, program);
+    return seal_openssl_vault_with_metadata(vault, metadata, password, program);
 }
 
 }  // namespace hrt

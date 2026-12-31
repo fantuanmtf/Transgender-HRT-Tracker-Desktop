@@ -47,13 +47,17 @@ static inline void hrt_rsa_detail_rshift1(hrt_bigint* value) {
 }
 
 static inline int hrt_rsa_detail_is_probable_prime(const hrt_bigint* n) {
-    hrt_bigint one{};
-    hrt_bigint two{};
+    hrt_bigint one;
+    memset(&one, 0, sizeof one);
+    hrt_bigint two;
+    memset(&two, 0, sizeof two);
     hrt_bigint_set_u32(&one, 1);
     hrt_bigint_set_u32(&two, 2);
     if ((n->limbs[0] & 1U) == 0 || hrt_bigint_compare(n, &two) < 0) return 0;
 
-    hrt_bigint n_minus_one{};
+    hrt_bigint n_minus_one;
+
+    memset(&n_minus_one, 0, sizeof n_minus_one);
     uint32_t borrow = 0;
     if (hrt_bigint_sub(&n_minus_one, n, &one, &borrow) != HRT_CRYPTO_OK || borrow != 0) return 0;
     hrt_bigint d = n_minus_one;
@@ -66,15 +70,18 @@ static inline int hrt_rsa_detail_is_probable_prime(const hrt_bigint* n) {
 
     static const uint32_t bases[] = {2, 3, 5, 7, 11, 13, 17, 19};
     for (size_t b = 0; b < sizeof bases / sizeof bases[0]; ++b) {
-        hrt_bigint base{};
-        hrt_bigint x{};
+        hrt_bigint base;
+        memset(&base, 0, sizeof base);
+        hrt_bigint x;
+        memset(&x, 0, sizeof x);
         hrt_bigint_set_u32(&base, bases[b]);
         if (hrt_bigint_modexp(&x, &base, &d, n) != HRT_CRYPTO_OK) return 0;
         if (hrt_bigint_is_one(&x)) continue;
         if (hrt_bigint_compare(&x, &n_minus_one) == 0) continue;
         int passed = 0;
         for (uint32_t r = 1; r < s; ++r) {
-            hrt_bigint squared{};
+            hrt_bigint squared;
+            memset(&squared, 0, sizeof squared);
             if (hrt_bigint_mul_mod(&squared, &x, &x, n) != HRT_CRYPTO_OK) return 0;
             x = squared;
             if (hrt_bigint_compare(&x, &n_minus_one) == 0) {
@@ -106,12 +113,13 @@ static const uint16_t hrt_rsa_detail_small_primes[] = {
 
 static inline hrt_status hrt_rsa_detail_random_prime(uint8_t out[HRT_RSA_PRIME_BYTES]) {
     for (int attempt = 0; attempt < 20000; ++attempt) {
-        uint8_t bytes[HRT_RSA_PRIME_BYTES] = {};
+        uint8_t bytes[HRT_RSA_PRIME_BYTES] = {0};
         hrt_status status = hrt_rng_bytes(bytes, sizeof bytes);
         if (status != HRT_CRYPTO_OK) return status;
         bytes[0] = (uint8_t)(bytes[0] | 0xc0U);
         bytes[HRT_RSA_PRIME_BYTES - 1] = (uint8_t)(bytes[HRT_RSA_PRIME_BYTES - 1] | 1U);
-        hrt_bigint candidate{};
+        hrt_bigint candidate;
+        memset(&candidate, 0, sizeof candidate);
         if (hrt_bigint_from_be(&candidate, bytes, sizeof bytes) != HRT_CRYPTO_OK) {
             return HRT_CRYPTO_ERR_INTERNAL;
         }
@@ -232,16 +240,19 @@ static inline hrt_status hrt_rsa_detail_add_signed_small(hrt_bigint* out, const 
 
 static inline hrt_status hrt_rsa_generate(hrt_rsa_private_key* priv) {
     if (priv == NULL) return HRT_CRYPTO_ERR_INVALID;
-    hrt_rsa_private_key result{};
+    hrt_rsa_private_key result;
+    memset(&result, 0, sizeof result);
     result.e = HRT_RSA_PUBLIC_EXPONENT;
-    hrt_bigint one{};
+    hrt_bigint one;
+    memset(&one, 0, sizeof one);
     hrt_bigint_set_u32(&one, 1);
-    hrt_bigint e_big{};
+    hrt_bigint e_big;
+    memset(&e_big, 0, sizeof e_big);
     hrt_bigint_set_u32(&e_big, result.e);
 
     for (int attempt = 0; attempt < 8; ++attempt) {
-        uint8_t p_bytes[HRT_RSA_PRIME_BYTES] = {};
-        uint8_t q_bytes[HRT_RSA_PRIME_BYTES] = {};
+        uint8_t p_bytes[HRT_RSA_PRIME_BYTES] = {0};
+        uint8_t q_bytes[HRT_RSA_PRIME_BYTES] = {0};
         hrt_status status = hrt_rsa_detail_random_prime(p_bytes);
         if (status != HRT_CRYPTO_OK) return status;
         int distinct = 0;
@@ -252,12 +263,19 @@ static inline hrt_status hrt_rsa_generate(hrt_rsa_private_key* priv) {
         }
         if (!distinct) continue;
 
-        hrt_bigint p{};
-        hrt_bigint q{};
-        hrt_bigint p_minus_one{};
-        hrt_bigint q_minus_one{};
-        hrt_bigint_wide product{};
-        hrt_bigint n{};
+        hrt_bigint p;
+
+        memset(&p, 0, sizeof p);
+        hrt_bigint q;
+        memset(&q, 0, sizeof q);
+        hrt_bigint p_minus_one;
+        memset(&p_minus_one, 0, sizeof p_minus_one);
+        hrt_bigint q_minus_one;
+        memset(&q_minus_one, 0, sizeof q_minus_one);
+        hrt_bigint_wide product;
+        memset(&product, 0, sizeof product);
+        hrt_bigint n;
+        memset(&n, 0, sizeof n);
         if (hrt_bigint_from_be(&p, p_bytes, sizeof p_bytes) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;
         if (hrt_bigint_from_be(&q, q_bytes, sizeof q_bytes) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;
         uint32_t borrow = 0;
@@ -274,29 +292,37 @@ static inline hrt_status hrt_rsa_generate(hrt_rsa_private_key* priv) {
         memcpy(n.limbs, product.limbs, sizeof n.limbs);
         if ((n.limbs[HRT_BIGINT_LIMBS - 1] & 0x80000000U) == 0) continue;
 
-        hrt_bigint_wide phi_wide{};
-        hrt_bigint phi{};
+        hrt_bigint_wide phi_wide;
+
+        memset(&phi_wide, 0, sizeof phi_wide);
+        hrt_bigint phi;
+        memset(&phi, 0, sizeof phi);
         if (hrt_bigint_mul_wide(&phi_wide, &p_minus_one, &q_minus_one) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;
         for (size_t i = HRT_BIGINT_LIMBS; i < HRT_BIGINT_WIDE_LIMBS; ++i) {
             if (phi_wide.limbs[i] != 0) return HRT_CRYPTO_ERR_INTERNAL;
         }
         memcpy(phi.limbs, phi_wide.limbs, sizeof phi.limbs);
-        hrt_bigint quotient{};
+        hrt_bigint quotient;
+        memset(&quotient, 0, sizeof quotient);
         const uint32_t remainder = hrt_rsa_detail_div_small(&quotient, &phi, result.e);
         if (remainder == 0) continue;
         int64_t x = 0;
         int64_t y = 0;
         if (!hrt_rsa_detail_ext_gcd((int64_t)result.e, (int64_t)remainder, &x, &y)) continue;
         const uint64_t abs_y = y < 0 ? (uint64_t)(-y) : (uint64_t)y;
-        hrt_bigint y_big{};
+        hrt_bigint y_big;
+        memset(&y_big, 0, sizeof y_big);
         hrt_bigint_set_u32(&y_big, (uint32_t)abs_y);
-        hrt_bigint term{};
+        hrt_bigint term;
+        memset(&term, 0, sizeof term);
         if (hrt_bigint_mul_mod(&term, &quotient, &y_big, &phi) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;
-        hrt_bigint d{};
+        hrt_bigint d;
+        memset(&d, 0, sizeof d);
         if (y < 0) {
             if (hrt_rsa_detail_add_signed_small(&d, &term, x, &phi) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;
         } else {
-            hrt_bigint neg_term{};
+            hrt_bigint neg_term;
+            memset(&neg_term, 0, sizeof neg_term);
             uint32_t borrow = 0;
             if (hrt_bigint_sub(&neg_term, &phi, &term, &borrow) != HRT_CRYPTO_OK || borrow != 0) return HRT_CRYPTO_ERR_INTERNAL;
             if (hrt_rsa_detail_add_signed_small(&d, &neg_term, x, &phi) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;

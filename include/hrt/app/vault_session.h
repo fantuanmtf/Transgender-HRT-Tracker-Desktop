@@ -129,6 +129,13 @@ inline Result<void> validate_catalog_references(const Vault& vault,
     return Result<void>::success();
 }
 
+struct WipeProviderString {
+    std::string* value{nullptr};
+    ~WipeProviderString() {
+        if (value != nullptr && !value->empty()) hrt_secure_zero(value->data(), value->size());
+    }
+};
+
 }  // namespace vault_session_detail
 
 inline Result<VaultSession> open_vault_session(const std::filesystem::path& path,
@@ -156,11 +163,16 @@ inline Result<VaultSession> open_vault_session(const std::filesystem::path& path
         if (!provider) {
             return Result<VaultSession>::err(ErrorCode::invalid_argument, "password provider required");
         }
-        const auto password = provider("Vault password: ");
+        auto password = provider("Vault password: ");
         if (!password.ok()) return Result<VaultSession>::err(password.error().code, password.error().message);
+        vault_session_detail::WipeProviderString password_guard{&password.value()};
         const OwnOpenResult opened = open_own_envelope(raw.value(), password.value());
         if (opened.status == OwnOpenStatus::duress) {
-            (void)wipe_vault_store(path);
+            const auto wiped = wipe_vault_store(path);
+            if (!wiped.ok()) {
+                return Result<VaultSession>::err(ErrorCode::corrupt_data,
+                                                 "vault unlock failed; wipe incomplete, remove vault files manually");
+            }
             return Result<VaultSession>::err(ErrorCode::corrupt_data, "vault unlock failed");
         }
         if (opened.status == OwnOpenStatus::wrong_password) {
@@ -184,12 +196,17 @@ inline Result<VaultSession> open_vault_session(const std::filesystem::path& path
         if (!provider) {
             return Result<VaultSession>::err(ErrorCode::invalid_argument, "password provider required");
         }
-        const auto password = provider("Vault password: ");
+        auto password = provider("Vault password: ");
         if (!password.ok()) return Result<VaultSession>::err(password.error().code, password.error().message);
+        vault_session_detail::WipeProviderString password_guard{&password.value()};
         const auto opened = open_openssl_envelope(raw.value(), password.value());
         if (!opened.ok()) return Result<VaultSession>::err(opened.error().code, opened.error().message);
         if (opened.value().status == OpenSslOpenStatus::duress) {
-            (void)wipe_vault_store(path);
+            const auto wiped = wipe_vault_store(path);
+            if (!wiped.ok()) {
+                return Result<VaultSession>::err(ErrorCode::corrupt_data,
+                                                 "vault unlock failed; wipe incomplete, remove vault files manually");
+            }
             return Result<VaultSession>::err(ErrorCode::corrupt_data, "vault unlock failed");
         }
         if (opened.value().status == OpenSslOpenStatus::wrong_password) {
@@ -232,10 +249,13 @@ inline Status save_vault_session(VaultSession& session) {
         return save_vault_file(session.path, session.vault);
     }
     if (session.mode == StorageMode::own_aes_rsa) {
-        if (!session.has_metadata) {
-            return Status::err(ErrorCode::invalid_argument, "opened vault has no reseal metadata");
+        if (!session.has_metadata || !session.has_private_key) {
+            return Status::err(ErrorCode::invalid_argument,
+                               "opened vault has no reseal key material");
         }
-        const auto sealed = reseal_own_vault_with_metadata(session.vault, session.metadata);
+        const auto sealed = reseal_own_vault_with_metadata(session.vault, session.metadata,
+                                                           session.private_key,
+                                                           session.password.view());
         if (!sealed.ok()) return Status::err(sealed.error().code, sealed.error().message);
         const Status written = write_bytes_atomic(session.path, sealed.value());
         if (!written.ok()) return written;
@@ -253,8 +273,8 @@ inline Status save_vault_session(VaultSession& session) {
         if (!session.has_openssl_metadata) {
             return Status::err(ErrorCode::invalid_argument, "opened vault has no reseal metadata");
         }
-        const auto sealed =
-            seal_openssl_vault_with_metadata(session.vault, session.openssl_metadata);
+        const auto sealed = seal_openssl_vault_with_metadata(
+            session.vault, session.openssl_metadata, session.password.view());
         if (!sealed.ok()) return Status::err(sealed.error().code, sealed.error().message);
         return write_bytes_atomic(session.path, sealed.value());
     }

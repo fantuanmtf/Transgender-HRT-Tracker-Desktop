@@ -43,8 +43,9 @@ static inline hrt_status hrt_rng_bytes(uint8_t* out, size_t len) {
         }
         if (n < 0 && errno == EINTR) continue;
         if (n < 0 && (errno == ENOSYS || errno == EPERM)) {
-            int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+            int fd = open("/dev/urandom", O_RDONLY);
             if (fd < 0) return HRT_CRYPTO_ERR_RNG;
+        (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
             while (done < len) {
                 ssize_t got = read(fd, out + done, len - done);
                 if (got > 0) {

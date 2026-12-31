@@ -52,14 +52,14 @@ static inline hrt_status hrt_rsa_oaep_encrypt(const hrt_rsa_public_key* pub,
     const size_t k = HRT_RSA_MODULUS_BYTES;
     const size_t hlen = HRT_RSA_OAEP_SHA256_HASH_BYTES;
     const size_t db_len = k - hlen - 1;
-    uint8_t db[512] = {};
-    uint8_t mask[512] = {};
-    uint8_t masked_db[512] = {};
-    uint8_t masked_seed[32] = {};
-    uint8_t em[512] = {};
+    uint8_t db[512] = {0};
+    uint8_t mask[512] = {0};
+    uint8_t masked_db[512] = {0};
+    uint8_t masked_seed[32] = {0};
+    uint8_t em[512] = {0};
 
     static const uint8_t empty_label[1] = {0};
-    uint8_t lhash[32] = {};
+    uint8_t lhash[32] = {0};
     hrt_status status = hrt_sha256(lhash, empty_label, 0);
     if (status != HRT_CRYPTO_OK) return status;
     memcpy(db, lhash, hlen);
@@ -78,10 +78,15 @@ static inline hrt_status hrt_rsa_oaep_encrypt(const hrt_rsa_public_key* pub,
     memcpy(em + 1, masked_seed, 32);
     memcpy(em + 1 + 32, masked_db, db_len);
 
-    hrt_bigint m{};
-    hrt_bigint n{};
-    hrt_bigint exponent{};
-    hrt_bigint c{};
+    hrt_bigint m;
+
+    memset(&m, 0, sizeof m);
+    hrt_bigint n;
+    memset(&n, 0, sizeof n);
+    hrt_bigint exponent;
+    memset(&exponent, 0, sizeof exponent);
+    hrt_bigint c;
+    memset(&c, 0, sizeof c);
     if (hrt_bigint_from_be(&m, em, k) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;
     if (hrt_bigint_from_be(&n, pub->n, sizeof pub->n) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;
     hrt_bigint_set_u32(&exponent, pub->e);
@@ -104,10 +109,14 @@ static inline hrt_status hrt_rsa_oaep_decrypt(const hrt_rsa_private_key* priv,
     const size_t k = HRT_RSA_MODULUS_BYTES;
     const size_t hlen = HRT_RSA_OAEP_SHA256_HASH_BYTES;
     const size_t db_len = k - hlen - 1;
-    hrt_bigint c{};
-    hrt_bigint n{};
-    hrt_bigint d{};
-    hrt_bigint m{};
+    hrt_bigint c;
+    memset(&c, 0, sizeof c);
+    hrt_bigint n;
+    memset(&n, 0, sizeof n);
+    hrt_bigint d;
+    memset(&d, 0, sizeof d);
+    hrt_bigint m;
+    memset(&m, 0, sizeof m);
     if (hrt_bigint_from_be(&c, ciphertext, k) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;
     if (hrt_bigint_from_be(&n, priv->n, sizeof priv->n) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;
     if (hrt_bigint_from_be(&d, priv->d, sizeof priv->d) != HRT_CRYPTO_OK) return HRT_CRYPTO_ERR_INTERNAL;
@@ -115,14 +124,14 @@ static inline hrt_status hrt_rsa_oaep_decrypt(const hrt_rsa_private_key* priv,
 
     hrt_status status = hrt_bigint_modexp(&m, &c, &d, &n);
     if (status != HRT_CRYPTO_OK) return status;
-    uint8_t em[512] = {};
+    uint8_t em[512] = {0};
     status = hrt_bigint_to_be(&m, em, k);
     if (status != HRT_CRYPTO_OK) return status;
     if (em[0] != 0) return HRT_CRYPTO_ERR_AUTH;
 
-    uint8_t seed[32] = {};
-    uint8_t mask[512] = {};
-    uint8_t db[512] = {};
+    uint8_t seed[32] = {0};
+    uint8_t mask[512] = {0};
+    uint8_t db[512] = {0};
     status = hrt_rsa_detail_mgf1_sha256(mask, 32, em + 1 + 32, db_len);
     if (status != HRT_CRYPTO_OK) return status;
     for (size_t i = 0; i < 32; ++i) seed[i] = (uint8_t)(em[1 + i] ^ mask[i]);
@@ -131,7 +140,7 @@ static inline hrt_status hrt_rsa_oaep_decrypt(const hrt_rsa_private_key* priv,
     for (size_t i = 0; i < db_len; ++i) db[i] = (uint8_t)(em[1 + 32 + i] ^ mask[i]);
 
     static const uint8_t empty_label[1] = {0};
-    uint8_t lhash[32] = {};
+    uint8_t lhash[32] = {0};
     status = hrt_sha256(lhash, empty_label, 0);
     if (status != HRT_CRYPTO_OK) return status;
     if (!hrt_ct_equal(db, lhash, hlen)) return HRT_CRYPTO_ERR_AUTH;

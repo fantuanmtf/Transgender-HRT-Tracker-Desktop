@@ -43,6 +43,7 @@ inline bool is_vault_store_member(const std::string& name, const std::string& ba
     if (name == base + ".bak" || name == base + ".tmp") return true;
     if (name.rfind(base + ".tmp.", 0) == 0) return true;
     if (name.rfind(base + ".bak.", 0) == 0) return true;
+    if (name.rfind(base + ".wipe.", 0) == 0) return true;
     return false;
 }
 

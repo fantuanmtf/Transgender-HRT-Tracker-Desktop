@@ -33,7 +33,9 @@ There is no journal, lab entry or calibration, broader drug catalog, embedded
 guide content, interactive entropy ceremony, password-change/re-wrap command,
 Qt GUI, or translation in 0.0.2. GnuPG mode does not create or manage keys and
 does not offer the hrt duress wipe because the GnuPG passphrase is handled by
-`gpg-agent`/pinentry. OpenSSL mode uses the system tool, not a linked library.
+`gpg-agent`/pinentry. OpenSSL mode uses the system tool, not a linked library. On Windows, external
+GnuPG/OpenSSL process adapters are compiled as unsupported stubs in 0.0.2; own
+and plaintext modes are the tested path.
 
 ## Storage modes and operations
 
@@ -65,7 +67,12 @@ PQC-capable recipient key. hrt validates the fingerprint by trial encryption
 with `--require-pqc-encryption`; missing GnuPG, a missing/revoked recipient,
 or a non-PQC key fails with a specific error. hrt does not silently generate
 keys or fall back to classical or own encryption. GnuPG handles its own
-passphrase and duress is not available in this mode.
+passphrase and duress is not available in this mode. hrt checks that the
+actual ciphertext recipient key ids belong to the stored fingerprint, but
+GnuPG mode does not sign payloads with a separate user signing key: anyone who
+has the recipient public key can encrypt a replacement vault. Active tampering
+is therefore not prevented by GnuPG mode alone; protect filesystem access and
+keep offline backups.
 
 ### OpenSSL CMS diagnostics
 
@@ -74,7 +81,10 @@ AuthEnvelopedData with AES-256-GCM. The capability is probed at runtime; if it
 fails, hrt refuses the operation. hrt never falls back to `openssl enc` or an
 unauthenticated mode. Password material is passed to temporary files/tools
 without using the shell or command-line arguments, and private temporary
-directories are cleaned up on success and failure.
+directories are cleaned up on success and failure. The stored private key is
+protected with PKCS#8 PBES2 (AES-256-CBC with 600,000 PBKDF2-HMAC-SHA-256
+iterations), and the vault metadata and CMS ciphertext are authenticated with
+a password-derived HMAC stored in the real password slot.
 
 ### Destructive duress password
 

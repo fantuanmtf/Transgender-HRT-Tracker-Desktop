@@ -17,6 +17,7 @@
 #include "hrt/base/result.h"
 #include "hrt/crypto/rng_os.h"
 #include "hrt/crypto/wipe.h"
+#include "hrt/store/gpg_recipient.h"
 #include "hrt/store/sealed_format.h"
 #include "hrt/store/vault.h"
 #include "hrt/store/vault_codec.h"
@@ -157,6 +158,8 @@ inline std::string first_fingerprint(std::string_view listing) {
     }
     return {};
 }
+
+
 
 inline std::string colon_field(std::string_view listing, std::string_view record, std::size_t index) {
     std::size_t start = 0;
@@ -365,15 +368,54 @@ inline Result<GpgOpenResult> open_gpg_envelope(std::string_view bytes,
     if (!write_private_file(cipher, cipher_text)) {
         return Result<GpgOpenResult>::err(ErrorCode::io_error, "cannot write GnuPG temporary input");
     }
-    const auto dec = decrypt_payload(program, cipher, plain, std::nullopt);
+    const auto allowed = recipient_keyids(program, fingerprint);
+    if (!allowed.ok()) {
+        if (allowed.error().code == ErrorCode::not_found || allowed.error().code == ErrorCode::io_error) {
+            return Result<GpgOpenResult>::err(allowed.error().code, allowed.error().message);
+        }
+        result.status = GpgOpenStatus::corrupt;
+        return Result<GpgOpenResult>::ok(result);
+    }
+    const auto actual = cipher_recipient_keyids(program, cipher);
+    if (!actual.ok()) {
+        if (actual.error().code == ErrorCode::not_found || actual.error().code == ErrorCode::io_error) {
+            return Result<GpgOpenResult>::err(actual.error().code, actual.error().message);
+        }
+        result.status = GpgOpenStatus::corrupt;
+        return Result<GpgOpenResult>::ok(result);
+    }
+    bool recipient_ok = !actual.value().empty();
+    for (const std::string& keyid : actual.value()) {
+        bool found = false;
+        for (const std::string& allowed_id : allowed.value()) {
+            if (keyid == allowed_id) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            recipient_ok = false;
+            break;
+        }
+    }
+    if (!recipient_ok) {
+        result.status = GpgOpenStatus::corrupt;
+        return Result<GpgOpenResult>::ok(result);
+    }
+    auto dec = decrypt_payload(program, cipher, plain, std::nullopt);
     if (!dec.ok()) {
-        if (dec.error().code == ErrorCode::not_found) {
+        if (dec.error().code == ErrorCode::not_found || dec.error().code == ErrorCode::io_error) {
             return Result<GpgOpenResult>::err(dec.error().code, dec.error().message);
+        }
+        const auto capability = probe_gpg_pqc(program);
+        if (!capability.ok()) {
+            return Result<GpgOpenResult>::err(capability.error().code, capability.error().message);
         }
         result.status = GpgOpenStatus::corrupt;
         return Result<GpgOpenResult>::ok(result);
     }
     const auto vault = decode_vault(dec.value());
+    hrt_secure_zero(dec.value().data(), dec.value().size());
     if (!vault.ok()) {
         result.status = GpgOpenStatus::corrupt;
         return Result<GpgOpenResult>::ok(result);
