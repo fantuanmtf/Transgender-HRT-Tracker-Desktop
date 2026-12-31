@@ -1,5 +1,6 @@
 #if !defined(_WIN32)
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -7,6 +8,8 @@
 #include <sys/stat.h>
 
 #include "hrt/store/vault_codec.h"
+#include "hrt/app/external_backend.h"
+#include "hrt/store/gpg_backend.h"
 #include "hrt/store/openssl_backend.h"
 #include "hrt/store/vault_store.h"
 #include "support/test.h"
@@ -199,6 +202,79 @@ TEST(key_init_openssl_roundtrip_and_duress) {
     const auto original = run_cli_with_input({"--vault", path_arg, "profile", "show"},
                                              password + "\n");
     EXPECT_EQ(original.exit_code, 0);
+    std::filesystem::remove_all(dir);
+}
+
+TEST(key_init_gpg_pqc_roundtrip) {
+    if (!probe_gpg_pqc().ok()) return;
+    const auto dir = fresh_dir("key-gpg");
+    const auto home = dir / "gnupg";
+    std::filesystem::create_directories(home);
+    std::filesystem::permissions(home, std::filesystem::perms::owner_all);
+    const char* old_home = std::getenv("GNUPGHOME");
+    const bool had_home = old_home != nullptr;
+    const std::string saved_home = had_home ? old_home : "";
+    setenv("GNUPGHOME", home.string().c_str(), 1);
+    const auto gen = run_process(
+        "gpg",
+        {"--batch", "--passphrase", "", "--quick-gen-key",
+         "HRT GnuPG Test <hrt-gpg-test@example.invalid>", "pqc", "default", "never"},
+        {});
+    const auto keys = run_process("gpg", {"--batch", "--with-colons", "--list-keys"}, {});
+    std::string fingerprint;
+    if (keys.ok()) {
+        std::size_t start = 0;
+        while (start < keys.value().out.size()) {
+            const std::size_t end = keys.value().out.find('\n', start);
+            const std::string line = keys.value().out.substr(
+                start, end == std::string::npos ? std::string::npos : end - start);
+            if (line.rfind("fpr:", 0) == 0) {
+                std::size_t field = 0;
+                std::size_t pos = 0;
+                while (pos <= line.size()) {
+                    const std::size_t next = line.find(':', pos);
+                    const std::string token = line.substr(
+                        pos, next == std::string::npos ? std::string::npos : next - pos);
+                    if (field == 9) fingerprint = token;
+                    if (next == std::string::npos) break;
+                    pos = next + 1;
+                    ++field;
+                }
+                if (!fingerprint.empty()) break;
+            }
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+    }
+    ASSERT_TRUE(gen.ok());
+    ASSERT_EQ(gen.value().exit_code, 0);
+    ASSERT_TRUE(keys.ok());
+    ASSERT_EQ(keys.value().exit_code, 0);
+    ASSERT_FALSE(fingerprint.empty());
+
+    const auto work = fresh_dir("key-gpg-vault");
+    const auto path = work / "vault.json";
+    const std::string path_arg = path.string();
+    const auto created = run_cli_with_input(
+        {"--vault", path_arg, "key", "init", "--direction", "feminizing", "--age", "28",
+         "--height-cm", "170.0", "--weight-kg", "65.000"},
+        "3\n" + fingerprint + "\n");
+    EXPECT_EQ(created.exit_code, 0);
+    EXPECT_TRUE(created.out.find("Created vault at") != std::string::npos);
+    ASSERT_TRUE(detect_vault_file_mode(path).ok());
+    EXPECT_EQ(detect_vault_file_mode(path).value(), StorageMode::gpg_pqc);
+    struct stat st{};
+    ASSERT_EQ(::stat(path.c_str(), &st), 0);
+    EXPECT_EQ(st.st_mode & 0777, 0600);
+
+    setenv("GNUPGHOME", home.string().c_str(), 1);
+    const auto shown = hrt_test::run_cli({"--vault", path_arg, "profile", "show"});
+    (void)run_process("gpgconf", {"--kill", "all"}, {});
+    if (had_home) setenv("GNUPGHOME", saved_home.c_str(), 1);
+    else unsetenv("GNUPGHOME");
+    EXPECT_EQ(shown.exit_code, 0);
+    EXPECT_TRUE(shown.out.find("Direction: feminizing") != std::string::npos);
+    std::filesystem::remove_all(work);
     std::filesystem::remove_all(dir);
 }
 

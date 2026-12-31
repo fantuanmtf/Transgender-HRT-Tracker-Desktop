@@ -13,6 +13,7 @@
 #include "hrt/crypto/wipe.h"
 #include "hrt/crypto/wipe_file.h"
 #include "hrt/drugs/catalog.h"
+#include "hrt/store/gpg_backend.h"
 #include "hrt/store/openssl_backend.h"
 #include "hrt/store/own_envelope.h"
 #include "hrt/store/sealed_format.h"
@@ -73,6 +74,8 @@ struct VaultSession {
     OwnMetadata metadata{};
     bool has_openssl_metadata{false};
     OpenSslMetadata openssl_metadata{};
+    bool has_gpg_metadata{false};
+    GpgMetadata gpg_metadata{};
 
     VaultSession() = default;
     VaultSession(const VaultSession& other) = default;
@@ -89,6 +92,8 @@ struct VaultSession {
             metadata = other.metadata;
             has_openssl_metadata = other.has_openssl_metadata;
             openssl_metadata = other.openssl_metadata;
+            has_gpg_metadata = other.has_gpg_metadata;
+            gpg_metadata = other.gpg_metadata;
         }
         return *this;
     }
@@ -203,6 +208,21 @@ inline Result<VaultSession> open_vault_session(const std::filesystem::path& path
         session.openssl_metadata = opened.value().metadata;
         return Result<VaultSession>::ok(std::move(session));
     }
+    if (mode == StorageMode::gpg_pqc) {
+        const auto opened = open_gpg_envelope(raw.value());
+        if (!opened.ok()) return Result<VaultSession>::err(opened.error().code, opened.error().message);
+        if (opened.value().status != GpgOpenStatus::opened) {
+            return Result<VaultSession>::err(ErrorCode::corrupt_data,
+                                             "vault data is corrupt or could not be unlocked");
+        }
+        const auto refs =
+            vault_session_detail::validate_catalog_references(opened.value().vault, catalog);
+        if (!refs.ok()) return Result<VaultSession>::err(refs.error().code, refs.error().message);
+        session.vault = opened.value().vault;
+        session.has_gpg_metadata = opened.value().has_metadata;
+        session.gpg_metadata = opened.value().metadata;
+        return Result<VaultSession>::ok(std::move(session));
+    }
     return Result<VaultSession>::err(ErrorCode::unsupported,
                                      "this vault storage mode is not available yet");
 }
@@ -235,6 +255,14 @@ inline Status save_vault_session(VaultSession& session) {
         }
         const auto sealed =
             seal_openssl_vault_with_metadata(session.vault, session.openssl_metadata);
+        if (!sealed.ok()) return Status::err(sealed.error().code, sealed.error().message);
+        return write_bytes_atomic(session.path, sealed.value());
+    }
+    if (session.mode == StorageMode::gpg_pqc) {
+        if (!session.has_gpg_metadata) {
+            return Status::err(ErrorCode::invalid_argument, "opened vault has no reseal metadata");
+        }
+        const auto sealed = seal_gpg_vault_with_metadata(session.vault, session.gpg_metadata);
         if (!sealed.ok()) return Status::err(sealed.error().code, sealed.error().message);
         return write_bytes_atomic(session.path, sealed.value());
     }

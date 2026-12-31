@@ -72,6 +72,7 @@ if(BUILD_TESTING)
         tests/unit/crypto/bigint_test.cpp
         tests/unit/crypto/wipe_file_test.cpp
         tests/unit/store/openssl_backend_test.cpp
+        tests/unit/store/gpg_backend_test.cpp
         tests/unit/crypto/rsa_test.cpp
         tests/unit/store/own_envelope_test.cpp
         tests/unit/store/vault_store_test.cpp

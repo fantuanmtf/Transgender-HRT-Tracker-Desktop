@@ -7,6 +7,7 @@
 #include "hrt/base/result.h"
 #include "hrt/crypto/rsa_keygen.h"
 #include "hrt/crypto/wipe.h"
+#include "hrt/store/gpg_backend.h"
 #include "hrt/store/openssl_backend.h"
 #include "hrt/store/own_envelope.h"
 #include "hrt/store/vault.h"
@@ -35,6 +36,11 @@ inline Result<std::string> make_openssl_vault_bytes(
     const Vault& vault, std::string_view password,
     std::optional<std::string_view> duress_password = std::nullopt) {
     return create_openssl_vault_bytes(vault, password, duress_password);
+}
+
+inline Result<std::string> make_gpg_vault_bytes(const Vault& vault,
+                                                std::string_view fingerprint) {
+    return create_gpg_vault_bytes(vault, fingerprint);
 }
 
 }  // namespace hrt

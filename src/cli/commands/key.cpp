@@ -160,7 +160,14 @@ int cmd_key_init(const CliArgs& args, CliContext& ctx) {
         return create_plaintext(ctx, profile.value());
     }
     if (choice.value() == "3") {
-        return fail(ctx, ErrorCode::unsupported, "GnuPG mode is not available yet");
+        const auto fingerprint = read_line(std::cin, ctx.out, "Recipient fingerprint: ");
+        if (!fingerprint.ok()) return fail(ctx, fingerprint.error().code, fingerprint.error().message);
+        const auto bytes = make_gpg_vault_bytes(Vault{profile.value(), {}}, fingerprint.value());
+        if (!bytes.ok()) return fail(ctx, bytes.error().code, bytes.error().message);
+        const Status written = write_text_file_atomic(ctx.vault_path, bytes.value());
+        if (!written.ok()) return fail(ctx, written.error().code, written.error().message);
+        ctx.out << "Created vault at " << ctx.vault_path.string() << '\n';
+        return 0;
     }
     if (choice.value() == "4") return create_own(ctx, profile.value(), true);
     return fail(ctx, ErrorCode::invalid_argument, "invalid choice");
