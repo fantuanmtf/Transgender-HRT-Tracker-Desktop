@@ -12,6 +12,7 @@
 #include "commands/init.h"
 #include "commands/issue.h"
 #include "commands/key.h"
+#include "commands/lab.h"
 #include "commands/profile.h"
 #include "commands/version.h"
 #include "dispatch.h"
@@ -37,6 +38,9 @@ void print_usage(std::ostream& out) {
         << "  dose add --drug <drug-id> --mg <mg> --at <ISO-8601> [--every <duration> --count <n>]\n"
         << "  dose list\n"
         << "  dose remove <dose-id>\n"
+        << "  lab add --analyte <analyte> --value <value> --unit <unit> --at <ISO-8601>\n"
+        << "  lab list\n"
+        << "  lab remove <lab-id>\n"
         << "  forecast --from <ISO-8601> --to <ISO-8601> --step <duration>\n"
         << "  issue\n";
 }
@@ -95,7 +99,7 @@ int run(int argc, char** argv) {
         return 0;
     }
     const bool needs_vault = command == "init" || command == "key" || command == "profile" ||
-                             command == "dose" || command == "forecast";
+                             command == "dose" || command == "lab" || command == "forecast";
     if (needs_vault && !has_vault) {
         const auto default_path = default_vault_path();
         if (!default_path.ok()) {
@@ -182,6 +186,26 @@ int run(int argc, char** argv) {
             return cmd_dose_remove(args, ctx);
         }
         return usage_error(ctx, "usage: hrt dose <add|list|remove>");
+    }
+    if (command == "lab") {
+        if (rest.empty()) return usage_error(ctx, "usage: hrt lab <add|list|remove>");
+        const std::string& sub = rest[0];
+        CliArgs args;
+        if (sub == "add") {
+            constexpr FlagSpec specs[] = {{"analyte", true}, {"value", true}, {"unit", true},
+                                          {"at", true}};
+            if (!parse_for(tail(rest, 1), specs, args, ctx)) return 2;
+            return cmd_lab_add(args, ctx);
+        }
+        if (sub == "list") {
+            if (!parse_for(tail(rest, 1), none, args, ctx)) return 2;
+            return cmd_lab_list(args, ctx);
+        }
+        if (sub == "remove") {
+            if (!parse_for(tail(rest, 1), none, args, ctx)) return 2;
+            return cmd_lab_remove(args, ctx);
+        }
+        return usage_error(ctx, "usage: hrt lab <add|list|remove>");
     }
     if (command == "forecast") {
         constexpr FlagSpec specs[] = {{"from", true}, {"to", true}, {"step", true}};

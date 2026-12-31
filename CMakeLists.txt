@@ -35,10 +35,12 @@ add_executable(hrt_cli
     src/cli/io/password.cpp
     src/cli/commands/drugs.cpp
     src/cli/commands/dose.cpp
+    src/cli/commands/lab.cpp
     src/cli/commands/forecast.cpp
     src/cli/commands/issue.cpp
     src/cli/render/text_format.cpp
     src/cli/render/forecast_table.cpp
+    src/cli/render/lab_table.cpp
 )
 target_include_directories(hrt_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/cli")
 target_link_libraries(hrt_cli PRIVATE hrt)
@@ -85,6 +87,7 @@ if(BUILD_TESTING)
         tests/integration/cli_test.cpp
         tests/integration/key_cli_test.cpp
         tests/integration/migrate_cli_test.cpp
+        tests/integration/lab_cli_test.cpp
     )
     target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     target_compile_definitions(hrt_tests PRIVATE HRT_CLI_PATH="$<TARGET_FILE:hrt_cli>")
