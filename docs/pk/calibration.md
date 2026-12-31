@@ -147,9 +147,10 @@ region. Intervals are model-based posterior summaries, not clinical
 confidence intervals. Factors and interval endpoints are rendered with three
 decimal places using integer fixed-point formatting.
 
-If the point estimate lies at or within one grid step of a prior bound, the
-fit is kept and a bound warning is shown. Bound contact alone does not cause
-refusal and does not authorize extrapolation.
+If the point estimate or either 90% interval endpoint lies at or within one
+grid step of a prior bound, the fit is kept and a bound warning is shown.
+Bound contact alone does not cause refusal and does not authorize
+extrapolation.
 
 ## Identifiability and refusal
 

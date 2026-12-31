@@ -14,6 +14,21 @@ TEST(posterior_symmetric_quantiles) {
     EXPECT_EQ(summary.estimate_t.raw, hrt::Fp::from_int(0).raw);
     EXPECT_EQ(summary.low_t.raw, hrt::Fp::from_int(-1).raw);
     EXPECT_EQ(summary.high_t.raw, hrt::Fp::from_int(1).raw);
+    EXPECT_TRUE(summary.bound_contact);
+}
+
+TEST(posterior_interior_interval_has_no_bound_contact) {
+    const std::array<hrt::Fp, 5> ts = {hrt::Fp::from_int(-2), hrt::Fp::from_int(-1),
+                                       hrt::Fp::from_int(0), hrt::Fp::from_int(1),
+                                       hrt::Fp::from_int(2)};
+    const std::array<hrt::Fp, 5> weights = {hrt::Fp::from_ratio(1, 100),
+                                            hrt::Fp::from_ratio(1, 10), hrt::Fp::one(),
+                                            hrt::Fp::from_ratio(1, 10),
+                                            hrt::Fp::from_ratio(1, 100)};
+    const auto summary = hrt::summarize_factor_posterior(
+                             ts, weights, 2, hrt::Fp::from_int(-2), hrt::Fp::from_int(2),
+                             hrt::Fp::from_ratio(1, 100))
+                             .value();
     EXPECT_FALSE(summary.bound_contact);
 }
 

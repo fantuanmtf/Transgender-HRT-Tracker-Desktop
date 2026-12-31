@@ -63,7 +63,8 @@ inline Result<FactorSummary> summarize_factor_posterior(
                sat_sub(t_max, value) <= bound_tolerance;
     };
     const Fp estimate = grid_t[estimate_index];
-    const bool bound_contact = near_endpoint(estimate);
+    const bool bound_contact =
+        near_endpoint(estimate) || near_endpoint(low) || near_endpoint(high);
     return Result<FactorSummary>::ok(FactorSummary{estimate, low, high, bound_contact});
 }
 
