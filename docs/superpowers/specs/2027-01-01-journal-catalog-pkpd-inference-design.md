@@ -1,6 +1,6 @@
 # Design: 0.0.4–0.0.5, PK/PD extensions, and advanced calibration
 
-**Status:** Proposed for approval, 2027-01-01
+**Status:** Approved, 2027-01-01
 
 ## Intent and why
 
