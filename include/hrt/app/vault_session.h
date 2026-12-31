@@ -13,6 +13,7 @@
 #include "hrt/crypto/wipe.h"
 #include "hrt/crypto/wipe_file.h"
 #include "hrt/drugs/catalog.h"
+#include "hrt/store/openssl_backend.h"
 #include "hrt/store/own_envelope.h"
 #include "hrt/store/sealed_format.h"
 #include "hrt/store/vault.h"
@@ -70,6 +71,8 @@ struct VaultSession {
     hrt_rsa_private_key private_key{};
     bool has_metadata{false};
     OwnMetadata metadata{};
+    bool has_openssl_metadata{false};
+    OpenSslMetadata openssl_metadata{};
 
     VaultSession() = default;
     VaultSession(const VaultSession& other) = default;
@@ -84,6 +87,8 @@ struct VaultSession {
             private_key = other.private_key;
             has_metadata = other.has_metadata;
             metadata = other.metadata;
+            has_openssl_metadata = other.has_openssl_metadata;
+            openssl_metadata = other.openssl_metadata;
         }
         return *this;
     }
@@ -170,6 +175,34 @@ inline Result<VaultSession> open_vault_session(const std::filesystem::path& path
         session.metadata = opened.metadata;
         return Result<VaultSession>::ok(std::move(session));
     }
+    if (mode == StorageMode::openssl) {
+        if (!provider) {
+            return Result<VaultSession>::err(ErrorCode::invalid_argument, "password provider required");
+        }
+        const auto password = provider("Vault password: ");
+        if (!password.ok()) return Result<VaultSession>::err(password.error().code, password.error().message);
+        const auto opened = open_openssl_envelope(raw.value(), password.value());
+        if (!opened.ok()) return Result<VaultSession>::err(opened.error().code, opened.error().message);
+        if (opened.value().status == OpenSslOpenStatus::duress) {
+            (void)wipe_vault_store(path);
+            return Result<VaultSession>::err(ErrorCode::corrupt_data, "vault unlock failed");
+        }
+        if (opened.value().status == OpenSslOpenStatus::wrong_password) {
+            return Result<VaultSession>::err(ErrorCode::corrupt_data, "vault unlock failed");
+        }
+        if (opened.value().status != OpenSslOpenStatus::opened) {
+            return Result<VaultSession>::err(ErrorCode::corrupt_data,
+                                             "vault data is corrupt or could not be unlocked");
+        }
+        const auto refs =
+            vault_session_detail::validate_catalog_references(opened.value().vault, catalog);
+        if (!refs.ok()) return Result<VaultSession>::err(refs.error().code, refs.error().message);
+        session.vault = opened.value().vault;
+        session.password = SecretText(password.value());
+        session.has_openssl_metadata = opened.value().has_metadata;
+        session.openssl_metadata = opened.value().metadata;
+        return Result<VaultSession>::ok(std::move(session));
+    }
     return Result<VaultSession>::err(ErrorCode::unsupported,
                                      "this vault storage mode is not available yet");
 }
@@ -195,6 +228,15 @@ inline Status save_vault_session(VaultSession& session) {
             }
         }
         return Status::ok(std::monostate{});
+    }
+    if (session.mode == StorageMode::openssl) {
+        if (!session.has_openssl_metadata) {
+            return Status::err(ErrorCode::invalid_argument, "opened vault has no reseal metadata");
+        }
+        const auto sealed =
+            seal_openssl_vault_with_metadata(session.vault, session.openssl_metadata);
+        if (!sealed.ok()) return Status::err(sealed.error().code, sealed.error().message);
+        return write_bytes_atomic(session.path, sealed.value());
     }
     return Status::err(ErrorCode::unsupported, "this vault storage mode is not available yet");
 }

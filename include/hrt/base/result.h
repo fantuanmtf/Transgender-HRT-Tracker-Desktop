@@ -26,6 +26,7 @@ template <class T>
 class Result {
 public:
     bool ok() const noexcept { return std::holds_alternative<T>(storage_); }
+    T& value() { return std::get<T>(storage_); }
     const T& value() const { return std::get<T>(storage_); }
     const Error& error() const { return std::get<Error>(storage_); }
 

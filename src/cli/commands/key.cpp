@@ -67,7 +67,7 @@ int create_plaintext(CliContext& ctx, const Profile& profile) {
     return 0;
 }
 
-int create_own(CliContext& ctx, const Profile& profile) {
+int create_own(CliContext& ctx, const Profile& profile, bool openssl_mode) {
     auto password = read_password(std::cin, ctx.out, "New password: ");
     if (!password.ok()) return fail(ctx, password.error().code, password.error().message);
     auto confirm = read_password(std::cin, ctx.out, "Confirm password: ");
@@ -110,9 +110,11 @@ int create_own(CliContext& ctx, const Profile& profile) {
     }
     wipe_text(duress.value());
 
-    const auto bytes = make_own_vault_bytes(
-        Vault{profile, {}}, password.value(),
-        duress_value.has_value() ? std::optional<std::string_view>(*duress_value) : std::nullopt);
+    const auto duress_view =
+        duress_value.has_value() ? std::optional<std::string_view>(*duress_value) : std::nullopt;
+    const auto bytes = openssl_mode
+                           ? make_openssl_vault_bytes(Vault{profile, {}}, password.value(), duress_view)
+                           : make_own_vault_bytes(Vault{profile, {}}, password.value(), duress_view);
     wipe_text(password.value());
     if (duress_value.has_value()) wipe_text(*duress_value);
     if (!bytes.ok()) return fail(ctx, bytes.error().code, bytes.error().message);
@@ -145,7 +147,7 @@ int cmd_key_init(const CliArgs& args, CliContext& ctx) {
     const auto choice = read_line(std::cin, ctx.out, "> ");
     if (!choice.ok()) return fail(ctx, choice.error().code, choice.error().message);
 
-    if (choice.value() == "1") return create_own(ctx, profile.value());
+    if (choice.value() == "1") return create_own(ctx, profile.value(), false);
     if (choice.value() == "2") {
         ctx.out << "WARNING: plaintext mode stores your health data unencrypted on disk. "
                    "Anyone with file access can read doses, labs, and journal entries.\n";
@@ -160,9 +162,7 @@ int cmd_key_init(const CliArgs& args, CliContext& ctx) {
     if (choice.value() == "3") {
         return fail(ctx, ErrorCode::unsupported, "GnuPG mode is not available yet");
     }
-    if (choice.value() == "4") {
-        return fail(ctx, ErrorCode::unsupported, "OpenSSL mode is not available yet");
-    }
+    if (choice.value() == "4") return create_own(ctx, profile.value(), true);
     return fail(ctx, ErrorCode::invalid_argument, "invalid choice");
 }
 

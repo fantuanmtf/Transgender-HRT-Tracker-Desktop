@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 
 #include "hrt/store/vault_codec.h"
+#include "hrt/store/openssl_backend.h"
 #include "hrt/store/vault_store.h"
 #include "support/test.h"
 #include "integration/cli_runner.h"
@@ -140,6 +141,60 @@ TEST(key_init_own_roundtrip_wrong_password_and_duress) {
     EXPECT_FALSE(std::filesystem::exists(duress_path.string() + ".bak"));
     EXPECT_TRUE(std::filesystem::exists(dir / "notes.txt"));
     EXPECT_EQ(read_file(dir / "notes.txt"), std::string("keep"));
+
+    const auto original = run_cli_with_input({"--vault", path_arg, "profile", "show"},
+                                             password + "\n");
+    EXPECT_EQ(original.exit_code, 0);
+    std::filesystem::remove_all(dir);
+}
+
+TEST(key_init_openssl_roundtrip_and_duress) {
+    if (!probe_openssl_cms().ok()) return;
+    const auto dir = fresh_dir("key-ossl");
+    const auto path = dir / "vault.json";
+    const std::string path_arg = path.string();
+    const std::string password = "correct horse battery staple";
+    const std::string duress = "duress code 9876";
+    const std::string init_input =
+        "4\n" + password + "\n" + password + "\n" + duress + "\n" + duress + "\n";
+    const auto created = run_cli_with_input(
+        {"--vault", path_arg, "key", "init", "--direction", "feminizing", "--age", "28",
+         "--height-cm", "170.0", "--weight-kg", "65.000"},
+        init_input);
+    EXPECT_EQ(created.exit_code, 0);
+    EXPECT_TRUE(created.out.find("Created vault at") != std::string::npos);
+    EXPECT_TRUE(created.out.find(password) == std::string::npos);
+    EXPECT_TRUE(created.out.find(duress) == std::string::npos);
+    EXPECT_TRUE(created.err.find(password) == std::string::npos);
+    EXPECT_TRUE(created.err.find(duress) == std::string::npos);
+    ASSERT_TRUE(detect_vault_file_mode(path).ok());
+    EXPECT_EQ(detect_vault_file_mode(path).value(), StorageMode::openssl);
+    struct stat st{};
+    ASSERT_EQ(::stat(path.c_str(), &st), 0);
+    EXPECT_EQ(st.st_mode & 0777, 0600);
+
+    const std::string sealed_before = read_file(path);
+    const auto wrong = run_cli_with_input(
+        {"--vault", path_arg, "profile", "show"}, "not the password\n");
+    EXPECT_EQ(wrong.exit_code, 3);
+    EXPECT_TRUE(wrong.out.find("not the password") == std::string::npos);
+    EXPECT_TRUE(wrong.err.find("not the password") == std::string::npos);
+    EXPECT_EQ(read_file(path), sealed_before);
+
+    const auto shown = run_cli_with_input({"--vault", path_arg, "profile", "show"},
+                                          password + "\n");
+    EXPECT_EQ(shown.exit_code, 0);
+    EXPECT_TRUE(shown.out.find("Direction: feminizing") != std::string::npos);
+    EXPECT_TRUE(shown.out.find(password) == std::string::npos);
+
+    const auto duress_path = dir / "duress.json";
+    std::filesystem::copy_file(path, duress_path);
+    const auto wiped = run_cli_with_input({"--vault", duress_path.string(), "profile", "show"},
+                                          duress + "\n");
+    EXPECT_EQ(wiped.exit_code, 3);
+    EXPECT_FALSE(std::filesystem::exists(duress_path));
+    EXPECT_TRUE(wiped.out.find(duress) == std::string::npos);
+    EXPECT_TRUE(wiped.err.find(duress) == std::string::npos);
 
     const auto original = run_cli_with_input({"--vault", path_arg, "profile", "show"},
                                              password + "\n");
