@@ -338,10 +338,39 @@ full algorithm, priors, refusal rules, and limitations are documented in
   Prolactin, progesterone, LH, and FSH are recordable in their own canonical
   units but are not fitted to the 0.0.1 E2/T models.
 
+## Fixed-point PK/PD overlay (`hrt forecast --pd`)
+
+The 2027-01-01 approved design adds an opt-in fixed-point physiology overlay
+alongside the unchanged exogenous-only forecast. It is documented in
+[`../../pk/pkpd.md`](../../pk/pkpd.md) and
+[`../../pk/age_testosterone.md`](../../pk/age_testosterone.md):
+
+- Endogenous total T baseline from Khairullah 2014 (PMID 25268961) pooled age
+  midpoint means, with linear interpolation 6.5-18.5 years, clamp/extrapolation
+  warning outside, optional profile override, and a 200.00 pg/mL adrenal floor
+  after gonadectomy.
+- HPG-axis suppression `R(t)` driven by effective E2, dynamic SHBG turnover
+  driven by oral vs parenteral E2 induction and total T, and fixed-point
+  free/bioavailable E2 (Södergård mass action) and T (Vermeulen quadratic).
+- 30-day warm-up cap, hourly internal integration with exact step targets, and
+  output rows sampled at exact requested times. No endogenous ovarian E2 is
+  modeled; exogenous E2/T PK remains the fixed-point Bateman model.
+- `hrt forecast --pd` keeps the standard table unchanged and adds the PD table
+  plus warnings and the exact disclaimer. Antiandrogen concentration/effect
+  curves are not fabricated; latent sensitivity/antiandrogen inference is
+  handled only by the read-only calibration layer under the approved design.
+- The overlay uses fixed-point arithmetic only. Later `include/hrt/infer/` is
+  the sole numeric-exception layer for solving calibration equations, and
+  displayed curves still use fixed-point predictors with bounded quantized
+  factors.
+
 ## Documentation deliverables
 
 - `docs/pk/README.md`: shared model, equations, evidence protocol, numeric
-  saturation policy, limitations.
+  saturation policy, limitations, offline runtime.
+- `docs/pk/pkpd.md` and `docs/pk/age_testosterone.md`: fixed-point PK/PD overlay
+  formulas, constants, warm-up, warnings, and age baseline evidence.
+- `docs/pk/calibration.md`: bounded calibration methods, priors, refusal rules.
 - `docs/pk/estradiol_oral.md`, `docs/pk/estradiol_sublingual.md`,
   `docs/pk/testosterone_cypionate_im.md`: 0.0.1 evidence gate.
 - Later: one document per modelled drug/route, cross-linked from its header

@@ -46,22 +46,29 @@ void print_calibration_report(std::ostream& out, const CalibrationOutcome& outco
     out << "Calibration: " << to_string(outcome.analyte) << " using " << outcome.method_id
         << '\n';
     out << outcome.method_name << ": " << outcome.method_description << '\n';
-
-    const CalibrationMethodSpec* spec = find_calibration_method(outcome.method_id);
-    out << "Assumptions: ";
-    if (spec != nullptr) {
-        for (std::size_t i = 0; i < spec->factors.size(); ++i) {
-            if (i != 0) out << "; ";
-            const CalibrationFactorSpec& factor = spec->factors[i];
-            out << factor.name << " = 2^t, bounded ["
-                << format_fp_decimal(factor_from_log2(factor.t_min), 3) << ", "
-                << format_fp_decimal(factor_from_log2(factor.t_max), 3) << "], log2("
-                << factor.name << ") ~ N(0, " << format_fp_decimal(factor.prior_sigma, 3)
-                << "^2)";
-        }
-        out << "; ";
+    if (outcome.inference_method) {
+        out << "Model: " << (outcome.pd_model ? "pd" : "standard") << '\n';
     }
-    out << "observation relative error 30%.\n";
+
+    if (outcome.inference_method) {
+        out << "Assumptions: " << outcome.assumptions << '\n';
+    } else {
+        const CalibrationMethodSpec* spec = find_calibration_method(outcome.method_id);
+        out << "Assumptions: ";
+        if (spec != nullptr) {
+            for (std::size_t i = 0; i < spec->factors.size(); ++i) {
+                if (i != 0) out << "; ";
+                const CalibrationFactorSpec& factor = spec->factors[i];
+                out << factor.name << " = 2^t, bounded ["
+                    << format_fp_decimal(factor_from_log2(factor.t_min), 3) << ", "
+                    << format_fp_decimal(factor_from_log2(factor.t_max), 3) << "], log2("
+                    << factor.name << ") ~ N(0, " << format_fp_decimal(factor.prior_sigma, 3)
+                    << "^2)";
+            }
+            out << "; ";
+        }
+        out << "observation relative error 30%.\n";
+    }
 
     if (outcome.accepted) {
         for (const CalibrationFactorRow& factor : outcome.factors) {
@@ -71,8 +78,14 @@ void print_calibration_report(std::ostream& out, const CalibrationOutcome& outco
                 << format_fp_decimal(factor.high, 3) << "]\n";
         }
         if (outcome.bound_warning) {
-            out << "Bound warning: estimate is at or within one grid step of a prior bound; "
-                   "the true factor may lie outside the bounded range.\n";
+            if (outcome.inference_method) {
+                out << "Bound warning: estimate or an interval endpoint is at or within 0.001 "
+                       "log units of a prior bound; the fit is kept and the true factor may lie "
+                       "outside the bounded range.\n";
+            } else {
+                out << "Bound warning: estimate is at or within one grid step of a prior bound; "
+                       "the true factor may lie outside the bounded range.\n";
+            }
         }
     } else {
         out << "Calibration refused: " << outcome.refusal_reason << '\n';
@@ -114,10 +127,30 @@ void print_calibration_report(std::ostream& out, const CalibrationOutcome& outco
     out << "\nData quality: used " << outcome.usable_count << " lab(s), excluded "
         << outcome.excluded_count << " lab(s), ignored " << outcome.ignored_after_to
         << " lab(s) after --to.\n";
-    out << "Uncertainty: intervals are model-based 90% marginal credible intervals from the "
-           "fixed log2 grid; they are not clinical confidence intervals.\n";
-    if (outcome.accepted && outcome.factors.size() > 1) {
-        out << "For exposure-ke, s and k intervals are marginal, not joint.\n";
+    if (outcome.inference_method) {
+        if (!outcome.hypotheses.empty()) {
+            out << "Hypothesis weights:\n";
+            for (const std::string& line : outcome.hypotheses) out << "  " << line << '\n';
+        }
+        if (outcome.has_reference && !outcome.reference_summary.empty()) {
+            out << outcome.reference_summary << '\n';
+        }
+        if (!outcome.notes.empty()) {
+            out << "Notes:\n";
+            for (const std::string& note : outcome.notes) out << "  " << note << '\n';
+        }
+        if (!outcome.uncertainty_note.empty()) {
+            out << outcome.uncertainty_note << '\n';
+        }
+        if (outcome.accepted && outcome.factors.size() > 1) {
+            out << "Factor intervals are marginal, not joint.\n";
+        }
+    } else {
+        out << "Uncertainty: intervals are model-based 90% marginal credible intervals from the "
+               "fixed log2 grid; they are not clinical confidence intervals.\n";
+        if (outcome.accepted && outcome.factors.size() > 1) {
+            out << "For exposure-ke, s and k intervals are marginal, not joint.\n";
+        }
     }
     out << "Calibration only adjusts the model's displayed predicted levels; it does not change "
            "recorded doses or lab values.\n";

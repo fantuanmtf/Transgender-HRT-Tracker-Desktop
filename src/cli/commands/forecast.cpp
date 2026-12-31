@@ -10,9 +10,11 @@
 #include "hrt/app/vault_session.h"
 #include "hrt/base/time.h"
 #include "hrt/drugs/catalog.h"
+#include "hrt/pd/pd_forecast.h"
 #include "io/password.h"
 #include "render/forecast_table.h"
 #include "render/lab_overlay_table.h"
+#include "render/pd_table.h"
 
 namespace hrt::cli {
 namespace {
@@ -25,7 +27,8 @@ Error with_field(const Error& error, const char* field) {
 
 int cmd_forecast(const CliArgs& args, CliContext& ctx) {
     if (!args.positionals.empty()) {
-        return usage_error(ctx, "usage: hrt forecast --from <ISO-8601> --to <ISO-8601> --step <duration>");
+        return usage_error(ctx,
+                           "usage: hrt forecast --from <ISO-8601> --to <ISO-8601> --step <duration> [--pd]");
     }
     const Status required = args.require_flags({"from", "to", "step"});
     if (!required.ok()) return usage_error(ctx, required.error().message);
@@ -72,6 +75,30 @@ int cmd_forecast(const CliArgs& args, CliContext& ctx) {
             first = false;
         }
         ctx.out << ".\n";
+    }
+    if (args.has_flag("pd")) {
+        const PdForecastRequest pd_request{from.value(), to.value(), step.value(), 10000};
+        const auto pd = build_pd_forecast(session.value().vault.profile,
+                                          session.value().vault.doses,
+                                          session.value().vault.labs, all_drugs(),
+                                          pd_request);
+        if (!pd.ok()) {
+            Error error = pd.error();
+            if (error.code == ErrorCode::out_of_range &&
+                error.message.find("max_rows") != std::string::npos) {
+                error.message = "forecast exceeds 10000 rows; narrow the range or increase the step";
+            }
+            return report_error(ctx, error);
+        }
+        if (pd.value().age_extrapolated) {
+            ctx.out << "Warning: age baseline testosterone extrapolated outside 6.5-18.5 years.\n";
+        }
+        ctx.out << '\n';
+        print_pd_table(ctx.out, pd.value().rows);
+        ctx.out << "PD notes: population rho=1; antiandrogen effects are not predicted "
+                   "(use calibrate --pd); no endogenous ovarian estradiol is modeled; "
+                   "SHBG shown is a dynamic model estimate and free/bioavailable values "
+                   "use the latest SHBG/albumin lab when present.\n";
     }
     const auto overlay =
         build_lab_overlay(session.value().vault.doses, all_drugs(),

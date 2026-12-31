@@ -65,13 +65,15 @@ inline Result<Vault> decode_vault(std::string_view json) {
             vault_detail::field(root_object, "labs") == nullptr) {
             return vault_detail::corrupt("schema 2 vault must contain only schema, profile, doses, and labs");
         }
-    } else if (schema == 3) {
+    } else if (schema == 3 || schema == 4) {
         if (root_object.size() != 5 || vault_detail::field(root_object, "profile") == nullptr ||
             vault_detail::field(root_object, "doses") == nullptr ||
             vault_detail::field(root_object, "labs") == nullptr ||
             vault_detail::field(root_object, "journal") == nullptr) {
             return vault_detail::corrupt(
-                "schema 3 vault must contain only schema, profile, doses, labs, and journal");
+                schema == 3
+                    ? "schema 3 vault must contain only schema, profile, doses, labs, and journal"
+                    : "schema 4 vault must contain only schema, profile, doses, labs, and journal");
         }
     } else {
         return vault_detail::corrupt("unsupported vault schema");
@@ -82,12 +84,23 @@ inline Result<Vault> decode_vault(std::string_view json) {
         return vault_detail::corrupt("profile must be an object");
     }
     const auto& profile_object = std::get<JsonValue::Object>(profile_value->data);
-    if (profile_object.size() != 4 ||
-        vault_detail::field(profile_object, "direction") == nullptr ||
-        vault_detail::field(profile_object, "age_years") == nullptr ||
-        vault_detail::field(profile_object, "height_mm") == nullptr ||
-        vault_detail::field(profile_object, "weight_g") == nullptr) {
-        return vault_detail::corrupt("profile must contain only direction, age_years, height_mm, weight_g");
+    const bool profile_valid_old = profile_object.size() == 4 &&
+        vault_detail::field(profile_object, "direction") != nullptr &&
+        vault_detail::field(profile_object, "age_years") != nullptr &&
+        vault_detail::field(profile_object, "height_mm") != nullptr &&
+        vault_detail::field(profile_object, "weight_g") != nullptr;
+    const bool profile_valid_new = schema == 4 && profile_object.size() == 6 &&
+        vault_detail::field(profile_object, "direction") != nullptr &&
+        vault_detail::field(profile_object, "age_years") != nullptr &&
+        vault_detail::field(profile_object, "height_mm") != nullptr &&
+        vault_detail::field(profile_object, "weight_g") != nullptr &&
+        vault_detail::field(profile_object, "gonadectomy") != nullptr &&
+        vault_detail::field(profile_object, "baseline_testosterone_pg_ml") != nullptr;
+    if (!profile_valid_old && !profile_valid_new) {
+        return vault_detail::corrupt(
+            schema == 4
+                ? "schema 4 profile must contain only direction, age_years, height_mm, weight_g, gonadectomy, baseline_testosterone_pg_ml"
+                : "profile must contain only direction, age_years, height_mm, weight_g");
     }
     const JsonValue* direction_value = vault_detail::field(profile_object, "direction");
     if (!direction_value || !std::holds_alternative<std::string>(direction_value->data)) {
@@ -113,10 +126,30 @@ inline Result<Vault> decode_vault(std::string_view json) {
         weight > std::numeric_limits<std::uint32_t>::max()) {
         return Result<Vault>::err(ErrorCode::out_of_range, "profile measurement is out of range");
     }
+    Gonadectomy gonadectomy = Gonadectomy::none;
+    std::int64_t baseline_testosterone = 0;
+    if (schema == 4) {
+        const JsonValue* gonadectomy_value = vault_detail::field(profile_object, "gonadectomy");
+        if (!gonadectomy_value || !std::holds_alternative<std::string>(gonadectomy_value->data)) {
+            return vault_detail::corrupt("profile gonadectomy must be a string");
+        }
+        const auto parsed_gonadectomy =
+            parse_gonadectomy(std::get<std::string>(gonadectomy_value->data));
+        if (!parsed_gonadectomy.ok()) {
+            return Result<Vault>::err(parsed_gonadectomy.error().code,
+                                      parsed_gonadectomy.error().message);
+        }
+        gonadectomy = parsed_gonadectomy.value();
+        if (!vault_detail::read_integer(profile_object, "baseline_testosterone_pg_ml",
+                                        baseline_testosterone)) {
+            return vault_detail::corrupt("profile baseline_testosterone_pg_ml must be an integer");
+        }
+    }
     Vault vault{};
     vault.profile = Profile{direction.value(), static_cast<std::uint16_t>(age),
                             static_cast<std::uint32_t>(height),
-                            static_cast<std::uint32_t>(weight)};
+                            static_cast<std::uint32_t>(weight),
+                            gonadectomy, baseline_testosterone};
     const Status profile_status = validate_profile(vault.profile);
     if (!profile_status.ok()) {
         return Result<Vault>::err(profile_status.error().code, profile_status.error().message);
@@ -213,6 +246,11 @@ inline Result<Vault> decode_vault(std::string_view json) {
             if (!analyte.ok()) {
                 return Result<Vault>::err(analyte.error().code, analyte.error().message);
             }
+            if (schema < 4 &&
+                (analyte.value() == Analyte::shbg || analyte.value() == Analyte::albumin)) {
+                return vault_detail::corrupt(
+                    "shbg and albumin labs require vault schema 4");
+            }
             LabResult lab{lab_id, analyte.value(), value_hundredths,
                           std::get<std::string>(unit_value->data), Instant{at}};
             const Status lab_status = validate_lab_result(lab);
@@ -223,7 +261,7 @@ inline Result<Vault> decode_vault(std::string_view json) {
         }
     }
 
-    if (schema == 3) {
+    if (schema >= 3) {
         const JsonValue* journal_value = vault_detail::field(root_object, "journal");
         if (!journal_value || !std::holds_alternative<JsonValue::Array>(journal_value->data)) {
             return vault_detail::corrupt("journal must be an array");
@@ -349,6 +387,10 @@ inline Result<std::string> encode_vault(const Vault& vault) {
     profile_object.emplace_back("age_years", JsonValue(static_cast<std::int64_t>(vault.profile.age_years)));
     profile_object.emplace_back("height_mm", JsonValue(static_cast<std::int64_t>(vault.profile.height_mm)));
     profile_object.emplace_back("weight_g", JsonValue(static_cast<std::int64_t>(vault.profile.weight_g)));
+    profile_object.emplace_back("gonadectomy",
+                                JsonValue(std::string(to_string(vault.profile.gonadectomy))));
+    profile_object.emplace_back("baseline_testosterone_pg_ml",
+                                JsonValue(vault.profile.baseline_testosterone_pg_ml));
     JsonValue::Object root;
     root.emplace_back("schema", JsonValue(kVaultSchema));
     root.emplace_back("profile", JsonValue(std::move(profile_object)));

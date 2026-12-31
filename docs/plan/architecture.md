@@ -36,7 +36,7 @@ include/hrt/
     pgml.h                   # integer hundredths of pg/mL + capped flag + formatter
     time.h                   # Instant, Duration, UTC ISO-8601 parsing/formatting
   model/
-    profile.h                # regimen direction, age, height, weight
+    profile.h                # regimen direction, age, height, weight, gonadectomy, baseline T
     dose_event.h             # DoseEvent
     schedule.h               # bounded expansion of repeating doses
     lab_result.h             # LabResult, exact lab units, conversion and validation
@@ -64,7 +64,19 @@ include/hrt/
     forecast.h               # time-grid forecast built on analyte_predictor
     lab_overlay.h            # E2/T lab overlay at exact collection times
     calibration.h            # read-only run_calibration pipeline/outcome
+    calibration_methods.h    # six-method metadata (fixed plus inference)
+    calibration_infer_detail.h # inference-method calibration bridge
+    lab_csv.h                # 0.1.0 CSV lab import parser
     vault_service.h          # load/validate/mutate/save use cases (CLI and later GUI)
+  pd/
+    age_baseline.h           # Khairullah age-baseline fixed-point curve
+    binding.h                # fixed-point free/bioavailable E2 and T binding
+    dynamics.h               # HPG-axis suppression and dynamic SHBG turnover
+    pd_forecast.h            # opt-in fixed-point PK/PD forecast builder
+  infer/                    # 0.1.0+, double-precision inference equations only
+    constants.h matrix.h stats.h types.h optimize.h field.h
+    predict.h checks.h report.h outcome_helpers.h run.h
+    mipd.h ekf.h ou_kalman.h full_bayes.h
   fit/
     grid.h                   # log2 parameter grid and fixed-point factor conversion
     objective.h              # observation residuals, prior term, posterior weight
@@ -77,8 +89,8 @@ include/hrt/
     json_value.h             # JSON value model (integers only; no number floats)
     json_parser.h            # strict parser split as it grows
     json_writer.h            # deterministic serializer
-    vault.h                  # Vault in-memory document, schema version 3
-    vault_codec.h            # strict schema 1/2/3 decode, schema 3 encode
+    vault.h                  # Vault in-memory document, schema version 4
+    vault_codec.h            # strict schema 1/2/3/4 decode, schema 4 encode
     vault_path.h             # OS default location and --vault override
     vault_io.h               # atomic read/write, permissions
     sealed_store.h           # 0.0.2+ encryption envelope dispatch
@@ -120,6 +132,7 @@ src/cli/
     lab_overlay_table.h / .cpp
     calibration_report.h / .cpp
     journal_table.h / .cpp   # 0.0.4+
+    pd_table.h / .cpp        # opt-in PD table renderer
     text_format.h / .cpp
   io/
     cli_io.h / .cpp          # file/stdin/stdout plumbing only

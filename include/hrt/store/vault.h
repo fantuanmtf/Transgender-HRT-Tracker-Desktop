@@ -12,7 +12,7 @@
 
 namespace hrt {
 
-inline constexpr std::int64_t kVaultSchema = 3;
+inline constexpr std::int64_t kVaultSchema = 4;
 
 struct Vault {
     Profile profile;

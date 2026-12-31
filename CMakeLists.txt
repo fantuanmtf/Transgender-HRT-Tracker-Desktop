@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(hrt VERSION 0.0.5 LANGUAGES C CXX)
+project(hrt VERSION 0.1.0 LANGUAGES C CXX)
 
 option(HRT_SANITIZE "Enable address and undefined-behavior sanitizers" OFF)
 
@@ -43,6 +43,7 @@ add_executable(hrt_cli
     src/cli/render/text_format.cpp
     src/cli/render/forecast_table.cpp
     src/cli/render/lab_overlay_table.cpp
+    src/cli/render/pd_table.cpp
     src/cli/render/lab_table.cpp
     src/cli/render/journal_table.cpp
     src/cli/render/calibration_report.cpp
@@ -67,6 +68,10 @@ if(BUILD_TESTING)
         tests/unit/model/profile_test.cpp
         tests/unit/model/lab_result_test.cpp
         tests/unit/model/journal_entry_test.cpp
+        tests/unit/pd/age_baseline_test.cpp
+        tests/unit/pd/binding_test.cpp
+        tests/unit/pd/dynamics_test.cpp
+        tests/unit/pd/pd_forecast_test.cpp
         tests/unit/model/schedule_test.cpp
         tests/unit/pk/bateman_test.cpp
         tests/unit/pk/analyte_predictor_test.cpp
@@ -100,9 +105,20 @@ if(BUILD_TESTING)
         tests/integration/key_cli_test.cpp
         tests/integration/migrate_cli_test.cpp
         tests/integration/lab_cli_test.cpp
+        tests/unit/app/lab_csv_test.cpp
+    tests/unit/infer/infer_util_test.cpp
+    tests/unit/infer/predict_test.cpp
+    tests/unit/infer/mipd_test.cpp
+    tests/unit/infer/ekf_test.cpp
+    tests/unit/infer/ou_kalman_test.cpp
+    tests/unit/infer/full_bayes_test.cpp
+        tests/integration/lab_import_cli_test.cpp
         tests/integration/journal_cli_test.cpp
         tests/integration/catalog_cli_test.cpp
         tests/integration/calibration_cli_test.cpp
+    tests/integration/inference_cli_test.cpp
+        tests/integration/profile_cli_test.cpp
+        tests/integration/pd_forecast_cli_test.cpp
     )
     target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     target_compile_definitions(hrt_tests PRIVATE HRT_CLI_PATH="$<TARGET_FILE:hrt_cli>"

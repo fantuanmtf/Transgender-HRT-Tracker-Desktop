@@ -60,7 +60,14 @@ Age, weight, and height can influence PK, but the effect is drug- and
 population-specific and often small relative to between-person variability.
 Resolved 2026-12-31: age, height, and weight are stored only; no covariate is
 applied unless a cited model supplies an equation. Generic allometric or BMI
-adjustments are not added without evidence.
+adjustments are not added without evidence. Updated 2027-01-01: the opt-in
+fixed-point PK/PD overlay (`hrt forecast --pd`) uses only explicitly cited
+relationships: the Khairullah 2014 age baseline testosterone curve
+(PMID 25268961), gonadectomy adrenal floor, E2-mediated HPG suppression, and
+dynamic SHBG/free-hormone equations from the approved design, documented in
+`docs/pk/pkpd.md` and `docs/pk/age_testosterone.md`. Height and weight still do
+not alter 0.0.x concentration curves; no generic allometric/BMI adjustment is
+applied.
 
 ## OQ-05 — Own crypto boundary (resolved 2026-12-31)
 

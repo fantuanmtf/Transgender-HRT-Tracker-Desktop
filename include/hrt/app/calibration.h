@@ -21,6 +21,12 @@
 #include "hrt/fit/grid.h"
 #include "hrt/fit/method.h"
 #include "hrt/fit/registry.h"
+#include "hrt/app/calibration_methods.h"
+#include "hrt/infer/checks.h"
+#include "hrt/infer/predict.h"
+#include "hrt/infer/run.h"
+#include "hrt/pd/pd_times.h"
+#include "hrt/pk/analyte_predictor.h"
 #include "hrt/model/lab_result.h"
 #include "hrt/pk/analyte_predictor.h"
 #include "hrt/store/vault.h"
@@ -34,6 +40,7 @@ struct CalibrationRequest {
     Instant to{};
     Duration step{};
     std::size_t max_rows{10000};
+    bool pd_model{false};
 };
 
 enum class CalibrationLabStatus { used, excluded };
@@ -76,14 +83,29 @@ struct CalibrationOutcome {
     bool accepted{false};
     std::string refusal_reason;
     bool bound_warning{false};
+    bool inference_method{false};
+    bool pd_model{false};
+    std::string assumptions;
+    std::vector<std::string> notes;
+    std::vector<std::string> hypotheses;
+    bool has_reference{false};
+    std::string reference_summary;
+    std::string uncertainty_note;
 };
+
+}  // namespace hrt
+
+#include "hrt/app/calibration_infer_detail.h"
+
+namespace hrt {
 
 inline Result<CalibrationOutcome> run_calibration(
     const Vault& vault,
     std::span<const DrugSpec* const> catalog,
     const CalibrationRequest& request) {
-    const CalibrationMethodSpec* spec = find_calibration_method(request.method_id);
-    if (spec == nullptr) {
+    const CalibrationMethodInfo* info =
+        find_calibration_method_info(request.method_id);
+    if (info == nullptr) {
         return Result<CalibrationOutcome>::err(
             ErrorCode::invalid_argument,
             "unknown calibration method: " + request.method_id);
@@ -93,6 +115,21 @@ inline Result<CalibrationOutcome> run_calibration(
             ErrorCode::unsupported,
             "analyte has no calibration model: " +
                 std::string(to_string(request.analyte)));
+    }
+    if (info->inference) {
+        return calibration_infer_detail::run_inference(vault, catalog, request,
+                                                       *info);
+    }
+    if (request.pd_model) {
+        return Result<CalibrationOutcome>::err(
+            ErrorCode::invalid_argument,
+            "--pd is not supported by method " + request.method_id);
+    }
+    const CalibrationMethodSpec* spec = find_calibration_method(request.method_id);
+    if (spec == nullptr) {
+        return Result<CalibrationOutcome>::err(
+            ErrorCode::invalid_argument,
+            "unknown calibration method: " + request.method_id);
     }
 
     const ForecastRequest forecast_request{request.from, request.to, request.step,

@@ -128,8 +128,10 @@ Rules:
 
 ### Privacy and safety
 
-- No telemetry and no network calls in normal operation. The only external
-  processes are the user-selected GnuPG or OpenSSL backends.
+- Fully offline at runtime: no telemetry, no update checks, and no network
+  calls at all. Evidence, formulas, parameters, and guides needed at runtime
+  are embedded locally. The only external processes are the user-selected
+  local GnuPG or OpenSSL backends.
 - Journal text is health data and is stored inside the same vault as doses and
   labs, so it receives the same encryption mode.
 - The app cannot protect against malware, keyloggers, an unlocked session, or
