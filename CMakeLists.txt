@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(hrt VERSION 0.0.3 LANGUAGES C CXX)
+project(hrt VERSION 0.0.5 LANGUAGES C CXX)
 
 option(HRT_SANITIZE "Enable address and undefined-behavior sanitizers" OFF)
 
@@ -36,6 +36,7 @@ add_executable(hrt_cli
     src/cli/commands/drugs.cpp
     src/cli/commands/dose.cpp
     src/cli/commands/lab.cpp
+    src/cli/commands/journal.cpp
     src/cli/commands/forecast.cpp
     src/cli/commands/calibrate.cpp
     src/cli/commands/issue.cpp
@@ -43,6 +44,7 @@ add_executable(hrt_cli
     src/cli/render/forecast_table.cpp
     src/cli/render/lab_overlay_table.cpp
     src/cli/render/lab_table.cpp
+    src/cli/render/journal_table.cpp
     src/cli/render/calibration_report.cpp
 )
 target_include_directories(hrt_cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/cli")
@@ -64,6 +66,7 @@ if(BUILD_TESTING)
         tests/unit/base/time_test.cpp
         tests/unit/model/profile_test.cpp
         tests/unit/model/lab_result_test.cpp
+        tests/unit/model/journal_entry_test.cpp
         tests/unit/model/schedule_test.cpp
         tests/unit/pk/bateman_test.cpp
         tests/unit/pk/analyte_predictor_test.cpp
@@ -97,10 +100,13 @@ if(BUILD_TESTING)
         tests/integration/key_cli_test.cpp
         tests/integration/migrate_cli_test.cpp
         tests/integration/lab_cli_test.cpp
+        tests/integration/journal_cli_test.cpp
+        tests/integration/catalog_cli_test.cpp
         tests/integration/calibration_cli_test.cpp
     )
     target_include_directories(hrt_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
-    target_compile_definitions(hrt_tests PRIVATE HRT_CLI_PATH="$<TARGET_FILE:hrt_cli>")
+    target_compile_definitions(hrt_tests PRIVATE HRT_CLI_PATH="$<TARGET_FILE:hrt_cli>"
+        HRT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(hrt_tests PRIVATE hrt)
     target_compile_options(hrt_tests PRIVATE ${HRT_WARNINGS} ${HRT_SANITIZER_FLAGS})
     set_source_files_properties(tests/unit/crypto/c11_crypto_test.c

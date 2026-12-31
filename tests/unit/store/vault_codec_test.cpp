@@ -10,9 +10,10 @@ TEST(vault_roundtrip_and_schema) {
     const std::string text = hrt::encode_vault(v).value();
     EXPECT_TRUE(text.find('.') == std::string::npos);
     EXPECT_EQ(text,
-              "{\"schema\":2,\"profile\":{\"direction\":\"feminizing\",\"age_years\":28,"
+              "{\"schema\":3,\"profile\":{\"direction\":\"feminizing\",\"age_years\":28,"
               "\"height_mm\":1700,\"weight_g\":65000},\"doses\":[{\"id\":1,"
-              "\"drug\":\"estradiol_oral\",\"dose_ug\":2000,\"at\":1767225600}],\"labs\":[]}");
+              "\"drug\":\"estradiol_oral\",\"dose_ug\":2000,\"at\":1767225600}],\"labs\":[],"
+              "\"journal\":[]}");
     const hrt::Vault back = hrt::decode_vault(text).value();
     EXPECT_EQ(back.profile.age_years, 28);
     EXPECT_EQ(back.doses.size(), 1U);
@@ -39,8 +40,9 @@ TEST(vault_schema1_migrates_with_empty_labs) {
     const hrt::Vault old = hrt::decode_vault(old_text).value();
     EXPECT_TRUE(old.labs.empty());
     const std::string migrated = hrt::encode_vault(old).value();
-    EXPECT_TRUE(migrated.find("\"schema\":2") != std::string::npos);
+    EXPECT_TRUE(migrated.find("\"schema\":3") != std::string::npos);
     EXPECT_TRUE(migrated.find("\"labs\":[]") != std::string::npos);
+    EXPECT_TRUE(migrated.find("\"journal\":[]") != std::string::npos);
 }
 
 TEST(vault_schema2_labs_roundtrip_and_strictness) {
@@ -53,7 +55,10 @@ TEST(vault_schema2_labs_roundtrip_and_strictness) {
     const hrt::Vault decoded = hrt::decode_vault(good).value();
     ASSERT_EQ(decoded.labs.size(), 1U);
     EXPECT_EQ(decoded.labs[0].value_hundredths, 550000);
-    EXPECT_EQ(hrt::encode_vault(decoded).value(), good);
+    EXPECT_TRUE(decoded.journal.empty());
+    const std::string migrated = hrt::encode_vault(decoded).value();
+    EXPECT_TRUE(migrated.find("\"schema\":3") != std::string::npos);
+    EXPECT_TRUE(migrated.find("\"journal\":[]") != std::string::npos);
     EXPECT_EQ(hrt::decode_vault("{\"schema\":2,\"profile\":" + profile +
                                 ",\"doses\":[],\"labs\":[{\"id\":1,\"analyte\":\"testosterone\","
                                 "\"value_hundredths\":100,\"unit\":\"ng/dL\",\"at\":0}]}")
@@ -87,6 +92,42 @@ TEST(vault_schema2_labs_roundtrip_and_strictness) {
                                 "\"value_hundredths\":100,\"unit\":\"pg/mL\",\"at\":0},"
                                 "{\"id\":1,\"analyte\":\"lh\",\"value_hundredths\":100,"
                                 "\"unit\":\"mIU/mL\",\"at\":1}]}")
+                  .error().code,
+              hrt::ErrorCode::invalid_argument);
+}
+
+TEST(vault_schema3_journal_roundtrip_and_strictness) {
+    const std::string profile = "{\"direction\":\"feminizing\",\"age_years\":28,"
+                                "\"height_mm\":1700,\"weight_g\":65000}";
+    const std::string good =
+        "{\"schema\":3,\"profile\":" + profile + ",\"doses\":[],\"labs\":[],\"journal\":[{\"id\":1,"
+        "\"at\":1767225600,\"text\":\"hello\\n\xE4\xBD\xA0\xE5\xA5\xBD\"}]}";
+    const hrt::Vault decoded = hrt::decode_vault(good).value();
+    ASSERT_EQ(decoded.journal.size(), 1U);
+    EXPECT_EQ(decoded.journal[0].text, "hello\n\xE4\xBD\xA0\xE5\xA5\xBD");
+    EXPECT_EQ(hrt::encode_vault(decoded).value(), good);
+    EXPECT_EQ(hrt::decode_vault("{\"schema\":3,\"profile\":" + profile +
+                                ",\"doses\":[],\"labs\":[]}")
+                  .error().code,
+              hrt::ErrorCode::corrupt_data);
+    EXPECT_EQ(hrt::decode_vault("{\"schema\":3,\"profile\":" + profile +
+                                ",\"doses\":[],\"labs\":[],\"journal\":[{\"id\":1,"
+                                "\"at\":0,\"text\":\"x\",\"extra\":1}]}")
+                  .error().code,
+              hrt::ErrorCode::corrupt_data);
+    EXPECT_EQ(hrt::decode_vault("{\"schema\":3,\"profile\":" + profile +
+                                ",\"doses\":[],\"labs\":[],\"journal\":[{\"id\":0,"
+                                "\"at\":0,\"text\":\"x\"}]}")
+                  .error().code,
+              hrt::ErrorCode::invalid_argument);
+    EXPECT_EQ(hrt::decode_vault("{\"schema\":3,\"profile\":" + profile +
+                                ",\"doses\":[],\"labs\":[],\"journal\":[{\"id\":1,"
+                                "\"at\":0,\"text\":\"x\"},{\"id\":1,\"at\":1,\"text\":\"y\"}]}")
+                  .error().code,
+              hrt::ErrorCode::invalid_argument);
+    EXPECT_EQ(hrt::decode_vault("{\"schema\":3,\"profile\":" + profile +
+                                ",\"doses\":[],\"labs\":[],\"journal\":[{\"id\":1,"
+                                "\"at\":0,\"text\":\"\"}]}")
                   .error().code,
               hrt::ErrorCode::invalid_argument);
 }

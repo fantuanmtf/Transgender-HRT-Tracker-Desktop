@@ -69,8 +69,9 @@ TEST(vault_file_schema1_fixture_migrates_on_save) {
     EXPECT_TRUE(loaded.value().labs.empty());
     ASSERT_TRUE(hrt::save_vault_file(path, loaded.value()).ok());
     const std::string saved = hrt::read_text_file(path).value();
-    EXPECT_TRUE(saved.find("\"schema\":2") != std::string::npos);
+    EXPECT_TRUE(saved.find("\"schema\":3") != std::string::npos);
     EXPECT_TRUE(saved.find("\"labs\":[]") != std::string::npos);
+    EXPECT_TRUE(saved.find("\"journal\":[]") != std::string::npos);
     std::filesystem::remove_all(dir);
 }
 

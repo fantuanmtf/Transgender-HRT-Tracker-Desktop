@@ -23,7 +23,6 @@ inline constexpr DrugSpec kEstradiolOral{
         0,
     },
     "docs/pk/estradiol_oral.md",
-    true,
 };
 
 }  // namespace hrt

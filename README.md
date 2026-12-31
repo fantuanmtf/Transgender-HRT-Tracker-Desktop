@@ -12,12 +12,12 @@ forecasting command-line tool for transfeminine and transmasculine users.
 Every forecast ends with:
 `Model estimate only. Not medical advice. Do not change your prescribed dose based on this output.`
 
-## What 0.0.3 includes
+## What 0.0.4 and 0.0.5 include
 
 - A header-only C++20 core library under `include/hrt/` and a thin `hrt` CLI.
 - Local plaintext storage and four `hrt key init` protection modes:
   1. **Own AES+RSA hybrid** — own C11 crypto: AES-256-GCM payload, RSA-4096-OAEP-SHA-256 key wrapping, SHA-256/512, HMAC, PBKDF2-HMAC-SHA-256 (600,000 iterations), OS CSPRNG, and secure wipe helpers. No external crypto library is linked in this mode.
-  2. **Plaintext** — raw schema-2 JSON with an explicit warning and confirmation.
+  2. **Plaintext** — raw schema-3 JSON with an explicit warning and confirmation.
   3. **GnuPG PQC** — system `gpg` with an existing PQC-capable recipient key, forced through `--require-pqc-encryption`; fails closed if PQC is unavailable.
   4. **OpenSSL CMS** — system `openssl` authenticated CMS AES-256-GCM (`AuthEnvelopedData`), using a dedicated passphrase-protected RSA key and certificate stored in the vault metadata; runtime-probed and fail-closed.
 - A destructive **duress password** for modes where `hrt` handles the password (modes 1 and 4). It wipes the hrt vault store instead of opening the vault. There is no decoy vault.
@@ -27,13 +27,16 @@ Every forecast ends with:
 - Evidence-backed forecasts for oral estradiol, sublingual estradiol (60-minute hold workflow), and intramuscular testosterone cypionate, with sources in `docs/pk/`. `hrt forecast` overlays recorded estradiol/testosterone lab points at their exact collection times.
 - Bounded fixed-point calibration (`hrt calibrate`) with two selectable methods: `exposure` (one exposure multiplier) and `exposure-ke` (exposure plus elimination-rate multiplier). Both use stated bounds and log2-scale priors, refuse sparse or unidentifiable data, and always show the prior curve, measured points, and (when accepted) the calibrated curve, factor estimates, and 90% marginal intervals, plus a data-quality statement. Calibration is read-only and never gives dose advice. See [`docs/pk/calibration.md`](docs/pk/calibration.md).
 - Fixed-point Q32.32 arithmetic and integer hundredths of `pg/mL`; no floating point. There is no per-drug dose ceiling; extreme values saturate and are visibly marked `[capped]`.
-- CLI commands: `version`, `init`, `key init`, `key migrate`, `profile show`, `drugs`, `drug show`, `dose add/list/remove`, `lab add/list/remove`, `forecast`, `calibrate`, `issue`.
+- Journal entries in vault schema 3: timestamped UTF-8 text (`journal add/list/show/edit/remove/search`) stored inside the same encrypted vault, with strict UTF-8/length validation and escaped previews. Schema-1/2 vaults migrate with an empty journal.
+- Broader catalog coverage in 0.0.5 with 28 unique entries: estrogens (oral, sublingual, 0.06% gel, patch, injectable esters), antiandrogens (spironolactone, cyproterone acetate, bicalutamide, GnRH agonists), progestogens, androgens (cypionate/enanthate/undecanoate, gels 1%/1.62%/2%, patch, pellets), and adjuncts. Only the three existing evidence-backed models produce concentration forecasts; every other entry is explicitly tracked-only with a recorded reason and its own evidence note in `docs/pk/`. `hrt forecast` skips tracked-only doses without failing and prints a disclosure note; it never fabricates a concentration or T-suppression curve. Gel products accept only `--gel-grams` with exact product-specific conversion to whole micrograms (0.06% gel: 1.25 g = 0.75 mg, 2.5 g = 1.5 mg; the 25 g tube is packaging, not a dose).
+- CLI commands: `version`, `init`, `key init`, `key migrate`, `profile show`, `drugs`, `drug show`, `dose add/list/remove`, `lab add/list/remove`, `journal add/list/show/edit/remove/search`, `forecast`, `calibrate`, `issue`.
 
 ## Not included yet
 
-There is no journal, broader drug catalog, embedded guide content,
-interactive entropy ceremony, password-change/re-wrap command, Qt GUI, or
-translation in 0.0.3. GnuPG mode does not create or manage keys and
+There is no embedded guide content, PK/PD extension, blood-test file import,
+advanced inference (Hybrid-MIPD/EKF/OU-Kalman/full Bayes), interactive entropy
+ceremony, password-change/re-wrap command, Qt GUI, or translation yet. GnuPG
+mode does not create or manage keys and
 does not offer the hrt duress wipe because the GnuPG passphrase is handled by
 `gpg-agent`/pinentry. OpenSSL mode uses the system tool, not a linked library. On Windows, external
 GnuPG/OpenSSL process adapters are compiled as unsupported stubs in 0.0.3; own
@@ -160,7 +163,13 @@ hrt --vault /tmp/hrt-demo.vault drugs
 hrt --vault /tmp/hrt-demo.vault drug show estradiol_sublingual
 hrt --vault /tmp/hrt-demo.vault dose add \
   --drug estradiol_oral --mg 2 --at 2026-01-01T00:00:00Z
+# Gel products use product-specific grams, never the tube package size:
+hrt --vault /tmp/hrt-demo.vault dose add \
+  --drug estradiol_gel_006 --gel-grams 1.25 --at 2026-01-02T00:00:00Z
 hrt --vault /tmp/hrt-demo.vault dose list
+hrt --vault /tmp/hrt-demo.vault journal add --text "First note" \
+  --at 2026-01-01T12:00:00Z
+hrt --vault /tmp/hrt-demo.vault journal list
 hrt --vault /tmp/hrt-demo.vault lab add \
   --analyte estradiol --value 120.00 --unit pg/mL \
   --at 2026-01-01T06:00:00Z
@@ -179,7 +188,9 @@ shows the population curve and measurements instead. Choose `--method
 exposure` for one exposure multiplier or `--method exposure-ke` for exposure
 and elimination-rate multipliers; neither is selected implicitly. Recorded
 labs also appear at exact collection times in `hrt forecast` overlays.
-Schema-1 vaults are read with no labs and saved as schema 2 on the next save.
+Schema-1/2 vaults are read with empty labs/journal as applicable and saved as
+schema 3 on the next save. Journal entries live inside the same encrypted vault
+document and survive every storage mode.
 
 `hrt issue` prints the GitHub issues URL:
 `https://github.com/fantuanmtf/Transgender-HRT-Tracker-Desktop/issues`.
@@ -195,10 +206,12 @@ Schema-1 vaults are read with no labs and saved as schema 2 on the next save.
 - [`docs/plan/open-questions.md`](docs/plan/open-questions.md) — decisions and remaining questions.
 - [`docs/plan/plans/0.0.2.md`](docs/plan/plans/0.0.2.md) — 0.0.2 implementation plan.
 - [`docs/plan/plans/0.0.3.md`](docs/plan/plans/0.0.3.md) — 0.0.3 implementation plan.
+- [`docs/plan/plans/0.0.4-0.0.5.md`](docs/plan/plans/0.0.4-0.0.5.md) — 0.0.4 journal and 0.0.5 catalog implementation plan.
 
-0.0.3 completes labs and bounded calibration. Later milestones add journal,
-broader drug coverage, embedded guides, hardening, and eventually the Qt
-desktop front-end.
+0.0.3 completes labs and bounded calibration; 0.0.4 adds the journal and 0.0.5
+adds the broad evidence-gated catalog. Later milestones add embedded guides,
+hardening, and eventually the Qt desktop front-end. The app makes no network
+calls at runtime.
 
 ## License
 

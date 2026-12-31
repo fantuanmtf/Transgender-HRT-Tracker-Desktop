@@ -1,6 +1,8 @@
 #include "commands/forecast.h"
 
 #include <iostream>
+#include <set>
+#include <string>
 #include <string_view>
 
 #include "hrt/app/forecast.h"
@@ -51,6 +53,26 @@ int cmd_forecast(const CliArgs& args, CliContext& ctx) {
         return report_error(ctx, error);
     }
     print_forecast_table(ctx.out, rows.value());
+    std::set<std::string> tracked_only;
+    for (const auto& dose : session.value().vault.doses) {
+        if (dose.at.seconds < from.value().seconds || dose.at.seconds > to.value().seconds) {
+            continue;
+        }
+        const DrugSpec* drug = find_drug(dose.drug_id);
+        if (drug != nullptr && !has_forecast(*drug)) {
+            tracked_only.insert(dose.drug_id);
+        }
+    }
+    if (!tracked_only.empty()) {
+        ctx.out << "Tracked-only drugs not modeled in this forecast: ";
+        bool first = true;
+        for (const std::string& id : tracked_only) {
+            if (!first) ctx.out << ", ";
+            ctx.out << id;
+            first = false;
+        }
+        ctx.out << ".\n";
+    }
     const auto overlay =
         build_lab_overlay(session.value().vault.doses, all_drugs(),
                           session.value().vault.labs, from.value(), to.value());

@@ -170,9 +170,15 @@ limitations, and links to each drug document.
 ## Drug coverage map for 0.0.9
 
 The catalog is organised by regimen direction, then class, then one header per
-drug/route. 0.0.1 implements only the three forecasts listed below. The rest
-of this table is the target inventory; each entry still has to pass the
-evidence gate before it gets a forecast.
+drug/route. 0.0.5 implements the full inventory below: the three existing
+forecast models (estradiol oral, estradiol sublingual, testosterone cypionate
+IM) remain forecast-capable, and the other 25 entries are explicitly
+tracked-only with per-drug evidence notes. Tracked-only entries record
+canonical micrograms (or exact product-specific gel grams converted to
+micrograms) and never produce a fabricated concentration or T-suppression
+curve. Later PK/PD and latent-effect work follows the approved 2027-01-01
+design; an entry still needs a defensible evidence-backed model before it can
+become forecast-capable.
 
 ### Transfeminine (`drugs/transfem/`)
 
@@ -222,6 +228,14 @@ are separate concerns.
 - Implementation must define product-specific application units in the
   evidence/descriptor for each gel, show the conversion to mg of estradiol,
   and test it. Do not encode a universal caliper conversion.
+- 0.0.5 implementation: `hrt dose add` accepts `--gel-grams` only for gel
+  entries (up to 3 decimals, exact whole-microgram conversion; no rounding) and
+  rejects `--mg` for gels and `--gel-grams` for non-gels. Concentrations are
+  0.06% = 600 µg/g, 1% = 10000 µg/g, 1.62% = 16200 µg/g, 2% = 20000 µg/g.
+  For example 1.25 g of 0.06% gel = 750 µg = 0.75 mg, displayed as
+  `0.75 mg (1.25 g gel)`. The 25 g tube is package size and is not a dose
+  unit; there is no package-size CLI option. Gel entries are tracked-only in
+  0.0.5 (no concentration curve).
 
 ## Numeric saturation and formatting
 

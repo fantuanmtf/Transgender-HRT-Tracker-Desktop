@@ -40,6 +40,7 @@ include/hrt/
     dose_event.h             # DoseEvent
     schedule.h               # bounded expansion of repeating doses
     lab_result.h             # LabResult, exact lab units, conversion and validation
+    journal_entry.h          # 0.0.4+, journal entry validation and UTF-8 checks
   pk/
     params.h                 # BatemanParams, shared PK units
     bateman.h                # one-compartment first-order input/elimination
@@ -48,7 +49,8 @@ include/hrt/
     common/
       analyte.h              # Analyte (estradiol, testosterone, prolactin, ...)
       route.h                # Route (oral, sublingual, intramuscular, ...)
-      drug_spec.h            # DrugSpec descriptor
+      drug_spec.h            # DrugSpec descriptor, optional forecast model, units
+      gel_dose.h             # 0.0.5+, exact gel grams <-> micrograms conversion
     transfem/
       antiandrogen/          # spironolactone.h, cyproterone_acetate.h, ...
       estrogen/              # estradiol_oral.h, estradiol_sublingual.h, ...
@@ -56,6 +58,7 @@ include/hrt/
     transmasc/
       androgen/              # testosterone_cypionate_im.h, ...
       adjunct/               # ...
+    catalog_tracked.h        # 0.0.5+, tracked-only descriptors with reasons and evidence
     catalog.h                # composition only: includes descriptors and lists pointers
   app/
     forecast.h               # time-grid forecast built on analyte_predictor
@@ -74,8 +77,8 @@ include/hrt/
     json_value.h             # JSON value model (integers only; no number floats)
     json_parser.h            # strict parser split as it grows
     json_writer.h            # deterministic serializer
-    vault.h                  # Vault in-memory document, schema version 2
-    vault_codec.h            # strict schema 1/2 decode, schema 2 encode
+    vault.h                  # Vault in-memory document, schema version 3
+    vault_codec.h            # strict schema 1/2/3 decode, schema 3 encode
     vault_path.h             # OS default location and --vault override
     vault_io.h               # atomic read/write, permissions
     sealed_store.h           # 0.0.2+ encryption envelope dispatch
@@ -108,6 +111,7 @@ src/cli/
     lab.cpp
     forecast.cpp
     calibrate.cpp
+    journal.cpp              # 0.0.4+
     issue.cpp
     guide.cpp                # 0.0.6+
   render/
@@ -115,11 +119,11 @@ src/cli/
     lab_table.h / .cpp
     lab_overlay_table.h / .cpp
     calibration_report.h / .cpp
+    journal_table.h / .cpp   # 0.0.4+
     text_format.h / .cpp
   io/
-    password.h / .cpp
-  io/
     cli_io.h / .cpp          # file/stdin/stdout plumbing only
+    password.h / .cpp
 
 src/gui/                     # Qt, later track; depends on include/hrt and app
 

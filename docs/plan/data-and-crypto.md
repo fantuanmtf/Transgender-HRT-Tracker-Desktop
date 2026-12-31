@@ -18,12 +18,12 @@ One local vault is one user's record. Logical sections:
 - `journal` (0.0.4+): timestamped text entries.
 - `settings`: display and model preferences.
 
-The current document schema is version 2 (0.0.3), which stores `profile`,
-`doses`, and `labs` as plaintext JSON:
+The current document schema is version 3 (0.0.4), which stores `profile`,
+`doses`, `labs`, and `journal` as plaintext JSON:
 
 ```json
 {
-  "schema": 2,
+  "schema": 3,
   "profile": {
     "direction": "feminizing",
     "age_years": 28,
@@ -46,6 +46,13 @@ The current document schema is version 2 (0.0.3), which stores `profile`,
       "unit": "pg/mL",
       "at": 1768377600
     }
+  ],
+  "journal": [
+    {
+      "id": 1,
+      "at": 1767268800,
+      "text": "First note"
+    }
   ]
 }
 ```
@@ -55,13 +62,20 @@ Rules:
 - The document has its own `schema` integer, independent of the file
   envelope. Unknown newer schema versions are rejected with a clear message.
   Schema 1 (0.0.1/0.0.2) contains only `schema`, `profile`, and `doses`; it is
-  accepted with an empty `labs` array and written back as schema 2 on the next
-  save. All new writes use schema 2.
-- Schema 2 has exactly the root keys `schema`, `profile`, `doses`, and `labs`;
-  `labs` is a required array (possibly empty). Each lab object has exactly
-  `id`, `analyte`, `value_hundredths`, `unit`, and `at`. Unknown keys, missing
-  keys, non-integer numbers, duplicate lab IDs, unknown analytes, and invalid
-  analyte/unit pairings are rejected.
+  accepted with empty `labs` and `journal` arrays. Schema 2 (0.0.3) contains
+  `schema`, `profile`, `doses`, and `labs` and is accepted with an empty
+  journal. Both migrate when written: all new writes use schema 3.
+- Schema 3 has exactly the root keys `schema`, `profile`, `doses`, `labs`, and
+  `journal`; `labs` and `journal` are required arrays (possibly empty). Each lab
+  object has exactly `id`, `analyte`, `value_hundredths`, `unit`, and `at`.
+  Each journal object has exactly `id`, `at`, and `text`. Unknown keys, missing
+  keys, non-integer numbers, duplicate lab/journal IDs, unknown analytes, and
+  invalid analyte/unit pairings are rejected.
+- Journal `text` must be non-empty valid UTF-8, contain no U+0000, and be at
+  most 16384 bytes; it is stored exactly without Unicode normalization. IDs are
+  positive and unique within the current vault (max existing ID + 1 on add; the
+  highest removed ID becomes available again, matching dose/lab IDs). Journal
+  entries are encrypted with the rest of the vault in every sealed mode.
 - Lab `value_hundredths` is a non-negative integer count of hundredths of the
   canonical unit: `pg/mL` for estradiol and testosterone, `ng/mL` for
   progesterone and prolactin, `mIU/mL` for LH and FSH. Input units are

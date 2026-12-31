@@ -65,6 +65,14 @@ inline Result<Vault> decode_vault(std::string_view json) {
             vault_detail::field(root_object, "labs") == nullptr) {
             return vault_detail::corrupt("schema 2 vault must contain only schema, profile, doses, and labs");
         }
+    } else if (schema == 3) {
+        if (root_object.size() != 5 || vault_detail::field(root_object, "profile") == nullptr ||
+            vault_detail::field(root_object, "doses") == nullptr ||
+            vault_detail::field(root_object, "labs") == nullptr ||
+            vault_detail::field(root_object, "journal") == nullptr) {
+            return vault_detail::corrupt(
+                "schema 3 vault must contain only schema, profile, doses, labs, and journal");
+        }
     } else {
         return vault_detail::corrupt("unsupported vault schema");
     }
@@ -159,7 +167,7 @@ inline Result<Vault> decode_vault(std::string_view json) {
         vault.doses.push_back(std::move(event));
     }
 
-    if (schema == 2) {
+    if (schema >= 2) {
         const JsonValue* labs_value = vault_detail::field(root_object, "labs");
         if (!labs_value || !std::holds_alternative<JsonValue::Array>(labs_value->data)) {
             return vault_detail::corrupt("labs must be an array");
@@ -212,6 +220,52 @@ inline Result<Vault> decode_vault(std::string_view json) {
                 return Result<Vault>::err(lab_status.error().code, lab_status.error().message);
             }
             vault.labs.push_back(std::move(lab));
+        }
+    }
+
+    if (schema == 3) {
+        const JsonValue* journal_value = vault_detail::field(root_object, "journal");
+        if (!journal_value || !std::holds_alternative<JsonValue::Array>(journal_value->data)) {
+            return vault_detail::corrupt("journal must be an array");
+        }
+        const auto& journal_array = std::get<JsonValue::Array>(journal_value->data);
+        for (const JsonValue& entry_value : journal_array) {
+            if (!std::holds_alternative<JsonValue::Object>(entry_value.data)) {
+                return vault_detail::corrupt("journal entry must be an object");
+            }
+            const auto& object = std::get<JsonValue::Object>(entry_value.data);
+            if (object.size() != 3 || vault_detail::field(object, "id") == nullptr ||
+                vault_detail::field(object, "at") == nullptr ||
+                vault_detail::field(object, "text") == nullptr) {
+                return vault_detail::corrupt("journal entry must contain only id, at, text");
+            }
+            std::int64_t id = 0;
+            std::int64_t at = 0;
+            if (!vault_detail::read_integer(object, "id", id) ||
+                !vault_detail::read_integer(object, "at", at)) {
+                return vault_detail::corrupt("journal id and at must be integers");
+            }
+            const JsonValue* text_value = vault_detail::field(object, "text");
+            if (!text_value || !std::holds_alternative<std::string>(text_value->data)) {
+                return vault_detail::corrupt("journal text must be a string");
+            }
+            if (id < 1) {
+                return Result<Vault>::err(ErrorCode::invalid_argument,
+                                          "journal id must be at least 1");
+            }
+            const std::uint64_t entry_id = static_cast<std::uint64_t>(id);
+            for (const auto& existing : vault.journal) {
+                if (existing.id == entry_id) {
+                    return Result<Vault>::err(ErrorCode::invalid_argument,
+                                              "duplicate journal id");
+                }
+            }
+            JournalEntry entry{entry_id, Instant{at}, std::get<std::string>(text_value->data)};
+            const Status entry_status = validate_journal_entry(entry);
+            if (!entry_status.ok()) {
+                return Result<Vault>::err(entry_status.error().code, entry_status.error().message);
+            }
+            vault.journal.push_back(std::move(entry));
         }
     }
     return Result<Vault>::ok(std::move(vault));
@@ -267,6 +321,29 @@ inline Result<std::string> encode_vault(const Vault& vault) {
         object.emplace_back("at", JsonValue(lab.at.seconds));
         labs.emplace_back(std::move(object));
     }
+    JsonValue::Array journal;
+    for (std::size_t i = 0; i < vault.journal.size(); ++i) {
+        const JournalEntry& entry = vault.journal[i];
+        const Status entry_status = validate_journal_entry(entry);
+        if (!entry_status.ok()) {
+            return Result<std::string>::err(entry_status.error().code, entry_status.error().message);
+        }
+        if (entry.id > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+            return Result<std::string>::err(ErrorCode::out_of_range,
+                                            "journal id exceeds JSON integer range");
+        }
+        for (std::size_t j = 0; j < i; ++j) {
+            if (vault.journal[j].id == entry.id) {
+                return Result<std::string>::err(ErrorCode::invalid_argument,
+                                                "duplicate journal id");
+            }
+        }
+        JsonValue::Object object;
+        object.emplace_back("id", JsonValue(static_cast<std::int64_t>(entry.id)));
+        object.emplace_back("at", JsonValue(entry.at.seconds));
+        object.emplace_back("text", JsonValue(entry.text));
+        journal.emplace_back(std::move(object));
+    }
     JsonValue::Object profile_object;
     profile_object.emplace_back("direction", JsonValue(std::string(to_string(vault.profile.direction))));
     profile_object.emplace_back("age_years", JsonValue(static_cast<std::int64_t>(vault.profile.age_years)));
@@ -277,6 +354,7 @@ inline Result<std::string> encode_vault(const Vault& vault) {
     root.emplace_back("profile", JsonValue(std::move(profile_object)));
     root.emplace_back("doses", JsonValue(std::move(doses)));
     root.emplace_back("labs", JsonValue(std::move(labs)));
+    root.emplace_back("journal", JsonValue(std::move(journal)));
     return write_json(JsonValue(std::move(root)));
 }
 

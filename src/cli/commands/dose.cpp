@@ -13,6 +13,7 @@
 #include "hrt/base/decimal.h"
 #include "hrt/base/time.h"
 #include "hrt/drugs/catalog.h"
+#include "hrt/drugs/common/gel_dose.h"
 #include "hrt/model/dose_event.h"
 #include "hrt/model/schedule.h"
 #include "hrt/store/vault.h"
@@ -26,6 +27,18 @@ Error with_field(const Error& error, const char* field) {
     return Error{error.code, std::string("invalid ") + field + ": " + error.message};
 }
 
+std::string format_dose_display(const DrugSpec* drug, std::int64_t dose_ug) {
+    if (drug != nullptr && is_gel_dose(*drug)) {
+        const auto grams = gel_milli_grams_from_ug(*drug, dose_ug);
+        if (grams.ok()) {
+            return format_mg_from_ug(dose_ug) + " mg (" +
+                   format_mg_from_ug(static_cast<std::int64_t>(grams.value())) +
+                   " g gel)";
+        }
+    }
+    return format_mg_from_ug(dose_ug) + " mg";
+}
+
 std::string pad(const std::string& cell, std::size_t width) {
     if (cell.size() >= width) return cell;
     return cell + std::string(width - cell.size(), ' ');
@@ -37,8 +50,9 @@ void print_dose_rows(std::ostream& out, const std::vector<DoseEvent>& doses) {
     std::array<std::size_t, 4> widths{header[0].size(), header[1].size(), header[2].size(),
                                       header[3].size()};
     for (const DoseEvent& dose : doses) {
+        const DrugSpec* drug = find_drug(dose.drug_id);
         std::array<std::string, 4> row{std::to_string(dose.id), format_instant(dose.at),
-                                       dose.drug_id, format_mg_from_ug(dose.dose_ug) + " mg"};
+                                       dose.drug_id, format_dose_display(drug, dose.dose_ug)};
         for (std::size_t i = 0; i < 4; ++i) {
             if (row[i].size() > widths[i]) widths[i] = row[i].size();
         }
@@ -55,8 +69,12 @@ void print_dose_rows(std::ostream& out, const std::vector<DoseEvent>& doses) {
 }  // namespace
 
 int cmd_dose_add(const CliArgs& args, CliContext& ctx) {
-    if (!args.positionals.empty()) return usage_error(ctx, "usage: hrt dose add --drug <id> --mg <mg> --at <ISO-8601> [--every <duration> --count <n>]");
-    const Status required = args.require_flags({"drug", "mg", "at"});
+    if (!args.positionals.empty()) {
+        return usage_error(ctx,
+                           "usage: hrt dose add --drug <id> (--mg <mg> | --gel-grams <g>) "
+                           "--at <ISO-8601> [--every <duration> --count <n>]");
+    }
+    const Status required = args.require_flags({"drug", "at"});
     if (!required.ok()) return usage_error(ctx, required.error().message);
     const bool has_every = args.has_flag("every");
     const bool has_count = args.has_flag("count");
@@ -65,19 +83,41 @@ int cmd_dose_add(const CliArgs& args, CliContext& ctx) {
     }
 
     const std::string& drug_id = *args.find_value("drug");
-    if (find_drug(drug_id) == nullptr) {
+    const DrugSpec* drug = find_drug(drug_id);
+    if (drug == nullptr) {
         return report_error(ctx, Error{ErrorCode::not_found, "unknown drug: " + drug_id});
     }
 
-    const auto mg = parse_scaled_decimal(*args.find_value("mg"), 3,
-                                         static_cast<std::uint64_t>(
-                                             std::numeric_limits<std::int64_t>::max()));
-    if (!mg.ok()) return report_error(ctx, with_field(mg.error(), "mg"));
-    if (mg.value() == 0) {
-        return report_error(ctx, Error{ErrorCode::invalid_argument,
-                                       "dose must be greater than 0"});
+    std::int64_t dose_ug = 0;
+    if (is_gel_dose(*drug)) {
+        if (args.has_flag("mg")) {
+            return usage_error(ctx, "gel drug " + drug_id +
+                                        " requires --gel-grams, not --mg");
+        }
+        if (!args.has_flag("gel-grams")) {
+            return usage_error(ctx, "missing required option: --gel-grams");
+        }
+        const auto gel = gel_dose_ug_from_grams(*drug, *args.find_value("gel-grams"));
+        if (!gel.ok()) return report_error(ctx, with_field(gel.error(), "gel-grams"));
+        dose_ug = gel.value();
+    } else {
+        if (args.has_flag("gel-grams")) {
+            return usage_error(ctx, "drug " + drug_id +
+                                        " does not accept --gel-grams; use --mg");
+        }
+        if (!args.has_flag("mg")) {
+            return usage_error(ctx, "missing required option: --mg");
+        }
+        const auto mg = parse_scaled_decimal(*args.find_value("mg"), 3,
+                                             static_cast<std::uint64_t>(
+                                                 std::numeric_limits<std::int64_t>::max()));
+        if (!mg.ok()) return report_error(ctx, with_field(mg.error(), "mg"));
+        if (mg.value() == 0) {
+            return report_error(ctx, Error{ErrorCode::invalid_argument,
+                                           "dose must be greater than 0"});
+        }
+        dose_ug = static_cast<std::int64_t>(mg.value());
     }
-    const auto dose_ug = static_cast<std::int64_t>(mg.value());
 
     const auto at = parse_instant(*args.find_value("at"));
     if (!at.ok()) return report_error(ctx, with_field(at.error(), "at"));
@@ -120,7 +160,7 @@ int cmd_dose_add(const CliArgs& args, CliContext& ctx) {
         DoseEvent event{next_id, drug_id, dose_ug, instant};
         added.push_back(event);
         output += "Added dose " + std::to_string(event.id) + ": " + drug_id + " " +
-                  format_mg_from_ug(dose_ug) + " mg at " + format_instant(instant) + "\n";
+                  format_dose_display(drug, dose_ug) + " at " + format_instant(instant) + "\n";
         ++next_id;
     }
     vault.doses.insert(vault.doses.end(), added.begin(), added.end());

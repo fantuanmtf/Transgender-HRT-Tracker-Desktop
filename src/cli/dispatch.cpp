@@ -12,6 +12,7 @@
 #include "commands/forecast.h"
 #include "commands/init.h"
 #include "commands/issue.h"
+#include "commands/journal.h"
 #include "commands/key.h"
 #include "commands/lab.h"
 #include "commands/profile.h"
@@ -36,12 +37,19 @@ void print_usage(std::ostream& out) {
         << "  profile show\n"
         << "  drugs\n"
         << "  drug show <drug-id>\n"
-        << "  dose add --drug <drug-id> --mg <mg> --at <ISO-8601> [--every <duration> --count <n>]\n"
+        << "  dose add --drug <drug-id> (--mg <mg> | --gel-grams <g>) --at <ISO-8601> "
+           "[--every <duration> --count <n>]\n"
         << "  dose list\n"
         << "  dose remove <dose-id>\n"
         << "  lab add --analyte <analyte> --value <value> --unit <unit> --at <ISO-8601>\n"
         << "  lab list\n"
         << "  lab remove <lab-id>\n"
+        << "  journal add --text <text> [--at <ISO-8601>]\n"
+        << "  journal list\n"
+        << "  journal show <journal-id>\n"
+        << "  journal edit <journal-id> --text <text>\n"
+        << "  journal remove <journal-id>\n"
+        << "  journal search <query>\n"
         << "  forecast --from <ISO-8601> --to <ISO-8601> --step <duration>\n"
         << "  calibrate --analyte <estradiol|testosterone> --method <exposure|exposure-ke> "
            "--from <ISO-8601> --to <ISO-8601> --step <duration>\n"
@@ -102,8 +110,8 @@ int run(int argc, char** argv) {
         return 0;
     }
     const bool needs_vault = command == "init" || command == "key" || command == "profile" ||
-                             command == "dose" || command == "lab" || command == "forecast" ||
-                             command == "calibrate";
+                             command == "dose" || command == "lab" || command == "journal" ||
+                             command == "forecast" || command == "calibrate";
     if (needs_vault && !has_vault) {
         const auto default_path = default_vault_path();
         if (!default_path.ok()) {
@@ -176,8 +184,8 @@ int run(int argc, char** argv) {
         const std::string& sub = rest[0];
         CliArgs args;
         if (sub == "add") {
-            constexpr FlagSpec specs[] = {{"drug", true}, {"mg", true}, {"at", true},
-                                          {"every", true}, {"count", true}};
+            constexpr FlagSpec specs[] = {{"drug", true}, {"mg", true}, {"gel-grams", true},
+                                          {"at", true}, {"every", true}, {"count", true}};
             if (!parse_for(tail(rest, 1), specs, args, ctx)) return 2;
             return cmd_dose_add(args, ctx);
         }
@@ -210,6 +218,41 @@ int run(int argc, char** argv) {
             return cmd_lab_remove(args, ctx);
         }
         return usage_error(ctx, "usage: hrt lab <add|list|remove>");
+    }
+    if (command == "journal") {
+        if (rest.empty()) {
+            return usage_error(ctx,
+                               "usage: hrt journal <add|list|show|edit|remove|search>");
+        }
+        const std::string& sub = rest[0];
+        CliArgs args;
+        if (sub == "add") {
+            constexpr FlagSpec specs[] = {{"text", true}, {"at", true}};
+            if (!parse_for(tail(rest, 1), specs, args, ctx)) return 2;
+            return cmd_journal_add(args, ctx);
+        }
+        if (sub == "list") {
+            if (!parse_for(tail(rest, 1), none, args, ctx)) return 2;
+            return cmd_journal_list(args, ctx);
+        }
+        if (sub == "show") {
+            if (!parse_for(tail(rest, 1), none, args, ctx)) return 2;
+            return cmd_journal_show(args, ctx);
+        }
+        if (sub == "edit") {
+            constexpr FlagSpec specs[] = {{"text", true}};
+            if (!parse_for(tail(rest, 1), specs, args, ctx)) return 2;
+            return cmd_journal_edit(args, ctx);
+        }
+        if (sub == "remove") {
+            if (!parse_for(tail(rest, 1), none, args, ctx)) return 2;
+            return cmd_journal_remove(args, ctx);
+        }
+        if (sub == "search") {
+            if (!parse_for(tail(rest, 1), none, args, ctx)) return 2;
+            return cmd_journal_search(args, ctx);
+        }
+        return usage_error(ctx, "usage: hrt journal <add|list|show|edit|remove|search>");
     }
     if (command == "forecast") {
         constexpr FlagSpec specs[] = {{"from", true}, {"to", true}, {"step", true}};

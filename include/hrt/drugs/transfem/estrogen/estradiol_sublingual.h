@@ -23,7 +23,6 @@ inline constexpr DrugSpec kEstradiolSublingual{
         0,
     },
     "docs/pk/estradiol_sublingual.md",
-    true,
 };
 
 }  // namespace hrt

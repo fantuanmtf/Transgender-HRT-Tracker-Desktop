@@ -16,7 +16,7 @@ date, and update affected documents/plans.
 | OQ-07 | In GnuPG PQC mode, does `key init` use an existing recipient key or create one? | Resolved 2026-12-31 | Select an existing PQC-capable recipient fingerprint, validated by trial encryption with `--require-pqc-encryption`; no silent key creation |
 | OQ-08 | What exactly is the "big integer factorisation / puzzle" entropy interaction and where is it used? | Resolved 2026-12-31 (deferred) | 0.0.2 uses OS CSPRNG + PBKDF2 only; any future interactive entropy ceremony must remain supplemental and never replace the OS RNG |
 | OQ-09 | What exactly may lab calibration fit, and with what data? | Resolved 2026-12-31 | Two user-selectable bounded methods: `exposure` (one multiplier `s`) and `exposure-ke` (`s` plus elimination multiplier `k`); fixed-point log2 grids, stated bounds/priors, minimum labs/times and interval-width refusal; show prior, calibrated curve, measurements, 90% marginal intervals, data quality; read-only, no dose advice; broader fits need their own design/evidence |
-| OQ-10 | Should anti-androgens and other non-hormone drugs get concentration forecasts or tracking only? | Open, before 0.0.5 catalog | Tracked-only unless a defensible concentration model exists; never fake T-suppression curves |
+| OQ-10 | Should anti-androgens and other non-hormone drugs get concentration forecasts or tracking only? | Resolved 2027-01-01 | Tracked-only in 0.0.5 unless a defensible concentration model exists; never fake T-suppression curves. 0.0.5 ships 3 forecast models and 25 explicit tracked-only entries; forecast skips tracked-only doses with a disclosure note. Anti-androgen effect/PK modelling and PD sensitivity are handled separately by the approved 2027-01-01 design, not by fabricated curves |
 | OQ-11 | Does "receive five issues then RC" mean five issues received, or five resolved? | Open, before public 0.0.9 release | Five user issues triaged; RC branch then fixes accepted issues; clarify whether unresolved count |
 | OQ-12 | How should 0.0.1 present very large values? | Resolved 2026-12-31 | No model input ceilings; fixed-point saturation automatically formats to the maximum sentinel `2147483648.00 pg/mL [capped]`; stored dose unchanged when representable |
 
@@ -118,14 +118,18 @@ Details are in [`../../pk/calibration.md`](../../pk/calibration.md) and
 A fuller multi-parameter fit, if wanted, needs its own design and evidence
 review.
 
-## OQ-10 — Anti-androgen forecast scope
+## OQ-10 — Anti-androgen forecast scope (resolved 2027-01-01)
 
 Spironolactone, bicalutamide, cyproterone acetate, and GnRH agonists are
 listed under anti-androgens, but their therapeutic effect is not a single
-simple concentration to forecast, and the app has no evidence model yet. The
-plan tracks doses/notes and only adds a concentration model if evidence
-supports it. Confirm that tracked-only entries are acceptable for 0.0.9
-rather than requiring a curve for every drug.
+simple concentration to forecast, and the app has no defensible concentration
+model for them in 0.0.5. They are tracked-only entries with an explicit reason
+and evidence note; `hrt forecast` skips them and prints a disclosure note. No
+T-suppression or concentration curve is fabricated. Later PK/PD work and
+latent inference require the approved design
+[`../superpowers/specs/2027-01-01-journal-catalog-pkpd-inference-design.md`](../superpowers/specs/2027-01-01-journal-catalog-pkpd-inference-design.md)
+and its own evidence/plans. Tracked-only entries are acceptable unless and
+until a defensible model is approved.
 
 ## OQ-11 — Issue threshold
 

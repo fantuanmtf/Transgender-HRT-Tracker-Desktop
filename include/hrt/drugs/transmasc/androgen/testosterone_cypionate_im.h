@@ -24,7 +24,6 @@ inline constexpr DrugSpec kTestosteroneCypionateIm{
         0,
     },
     "docs/pk/testosterone_cypionate_im.md",
-    true,
 };
 
 }  // namespace hrt
