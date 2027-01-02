@@ -39,7 +39,7 @@ TEST(cli_full_plaintext_flow) {
     const auto v = (dir / "vault.json").string();
     auto r = run_cli({"--vault", v, "version"});
     EXPECT_EQ(r.exit_code, 0);
-    EXPECT_TRUE(r.out.find("hrt 0.0.3") != std::string::npos);
+    EXPECT_TRUE(r.out.find("hrt 0.1.0") != std::string::npos);
     r = run_cli({"--vault", v, "init", "--direction", "feminizing", "--age", "28",
                  "--height-cm", "170.0", "--weight-kg", "65.000"});
     EXPECT_EQ(r.exit_code, 0);
@@ -232,8 +232,9 @@ TEST(cli_forecast_without_labs_has_no_overlay) {
 TEST(cli_drug_show_discloses_no_covariate_effect) {
     const auto r = run_cli({"drug", "show", "estradiol_oral"});
     EXPECT_EQ(r.exit_code, 0);
-    EXPECT_TRUE(r.out.find("covariates: No covariate effect is applied; age, height, and weight "
-                           "are stored only.") != std::string::npos);
+    EXPECT_TRUE(r.out.find("covariates: Age is used only by opt-in `forecast --pd` baseline; "
+                           "height and weight are stored only.") != std::string::npos);
+    EXPECT_TRUE(r.out.find("safety: ") != std::string::npos);
 }
 
 TEST(cli_issue_prints_github_url) {

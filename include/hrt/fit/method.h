@@ -14,7 +14,14 @@
 
 namespace hrt {
 
-enum class CalibrationMethod { exposure, exposure_ke };
+enum class CalibrationMethod {
+    exposure,
+    exposure_ke,
+    hybrid_mipd,
+    ekf,
+    ou_kalman,
+    full_bayes,
+};
 
 inline std::string_view to_string(CalibrationMethod method) {
     switch (method) {
@@ -22,6 +29,14 @@ inline std::string_view to_string(CalibrationMethod method) {
             return "exposure";
         case CalibrationMethod::exposure_ke:
             return "exposure-ke";
+        case CalibrationMethod::hybrid_mipd:
+            return "hybrid-mipd";
+        case CalibrationMethod::ekf:
+            return "ekf";
+        case CalibrationMethod::ou_kalman:
+            return "ou-kalman";
+        case CalibrationMethod::full_bayes:
+            return "full-bayes";
     }
     return "unknown";
 }
@@ -29,9 +44,13 @@ inline std::string_view to_string(CalibrationMethod method) {
 inline Result<CalibrationMethod> parse_calibration_method(std::string_view id) {
     if (id == "exposure") return Result<CalibrationMethod>::ok(CalibrationMethod::exposure);
     if (id == "exposure-ke") return Result<CalibrationMethod>::ok(CalibrationMethod::exposure_ke);
+    if (id == "hybrid-mipd") return Result<CalibrationMethod>::ok(CalibrationMethod::hybrid_mipd);
+    if (id == "ekf") return Result<CalibrationMethod>::ok(CalibrationMethod::ekf);
+    if (id == "ou-kalman") return Result<CalibrationMethod>::ok(CalibrationMethod::ou_kalman);
+    if (id == "full-bayes") return Result<CalibrationMethod>::ok(CalibrationMethod::full_bayes);
     return Result<CalibrationMethod>::err(ErrorCode::invalid_argument,
                                           "unknown calibration method: " + std::string(id) +
-                                              " (expected exposure or exposure-ke)");
+                                              " (expected exposure, exposure-ke, hybrid-mipd, ekf, ou-kalman, or full-bayes)");
 }
 
 struct CalibrationFactorSpec {

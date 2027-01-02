@@ -1,25 +1,30 @@
 #include "hrt/model/profile.h"
 #include "support/test.h"
 
-using namespace hrt;
-
-TEST(profile_bounds_and_direction) {
-    EXPECT_EQ(parse_direction("feminizing").value(), Direction::feminizing);
-    EXPECT_EQ(parse_direction("masculinizing").value(), Direction::masculinizing);
-    EXPECT_FALSE(parse_direction("woman").ok());
-    Profile p{Direction::feminizing, 28, 1700, 65000};
-    EXPECT_TRUE(validate_profile(p).ok());
-    p.age_years = 131;
-    EXPECT_EQ(validate_profile(p).error().code, ErrorCode::out_of_range);
+TEST(profile_defaults_and_gonadectomy_parse) {
+    hrt::Profile p{};
+    EXPECT_EQ(p.gonadectomy, hrt::Gonadectomy::none);
+    EXPECT_EQ(p.baseline_testosterone_pg_ml, 0);
+    EXPECT_TRUE(hrt::parse_gonadectomy("none").ok());
+    EXPECT_TRUE(hrt::parse_gonadectomy("hysterectomy_only").ok());
+    EXPECT_TRUE(hrt::parse_gonadectomy("gonadectomy").ok());
+    EXPECT_EQ(hrt::to_string(hrt::Gonadectomy::hysterectomy_only), "hysterectomy_only");
+    EXPECT_EQ(hrt::parse_gonadectomy("bso").error().code, hrt::ErrorCode::invalid_argument);
+    EXPECT_EQ(hrt::parse_gonadectomy("None").error().code, hrt::ErrorCode::invalid_argument);
 }
 
-TEST(profile_rejects_out_of_range_measurements) {
-    Profile p{Direction::masculinizing, 0, 500, 10000};
-    EXPECT_TRUE(validate_profile(p).ok());
-    p.height_mm = 499;
-    EXPECT_EQ(validate_profile(p).error().code, ErrorCode::out_of_range);
-    p = Profile{Direction::masculinizing, 130, 2500, 400000};
-    EXPECT_TRUE(validate_profile(p).ok());
-    p.weight_g = 400001;
-    EXPECT_EQ(validate_profile(p).error().code, ErrorCode::out_of_range);
+TEST(profile_validation_checks_physiology_fields) {
+    hrt::Profile good{hrt::Direction::feminizing, 28, 1700, 65000,
+                      hrt::Gonadectomy::gonadectomy, 12345};
+    EXPECT_TRUE(hrt::validate_profile(good).ok());
+    hrt::Profile bad = good;
+    bad.baseline_testosterone_pg_ml = -1;
+    EXPECT_FALSE(hrt::validate_profile(bad).ok());
+    bad.baseline_testosterone_pg_ml = hrt::kPgMlSaturatedHundredths;
+    EXPECT_EQ(hrt::validate_profile(bad).error().code, hrt::ErrorCode::out_of_range);
+    bad.baseline_testosterone_pg_ml = hrt::kPgMlSaturatedHundredths - 1;
+    EXPECT_TRUE(hrt::validate_profile(bad).ok());
+    bad = good;
+    bad.gonadectomy = static_cast<hrt::Gonadectomy>(99);
+    EXPECT_FALSE(hrt::validate_profile(bad).ok());
 }

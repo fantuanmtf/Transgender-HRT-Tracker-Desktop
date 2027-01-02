@@ -57,3 +57,31 @@ TEST(lab_validation_uses_canonical_unit) {
     EXPECT_FALSE(hrt::validate_lab_result(hrt::LabResult{1, hrt::Analyte::estradiol, 1, "pg/mL", hrt::Instant{-1}}).ok());
     EXPECT_EQ(hrt::canonical_lab_unit(hrt::Analyte::lh), "mIU/mL");
 }
+
+TEST(shbg_and_albumin_units_convert_exactly) {
+    EXPECT_EQ(hrt::to_string(hrt::Analyte::shbg), "shbg");
+    EXPECT_EQ(hrt::to_string(hrt::Analyte::albumin), "albumin");
+    EXPECT_TRUE(hrt::parse_analyte("shbg").ok());
+    EXPECT_TRUE(hrt::parse_analyte("albumin").ok());
+    EXPECT_FALSE(hrt::is_modeled_analyte(hrt::Analyte::shbg));
+    EXPECT_FALSE(hrt::is_modeled_analyte(hrt::Analyte::albumin));
+    EXPECT_EQ(hrt::canonical_lab_unit(hrt::Analyte::shbg), "nmol/L");
+    EXPECT_EQ(hrt::canonical_lab_unit(hrt::Analyte::albumin), "g/dL");
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::shbg, "41.25", "nmol/L").value(), 4125);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::shbg, "41", "NMOL/L").value(), 4100);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::albumin, "4.3", "g/dL").value(), 430);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::albumin, "4.30", "G/DL").value(), 430);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::albumin, "43.00", "g/L").value(), 430);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::albumin, "43.0", "g/L").value(), 430);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::shbg, "100.5", "nmol/L").value(), 10050);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::shbg, "100.555", "nmol/L").error().code,
+              hrt::ErrorCode::invalid_argument);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::albumin, "43.01", "g/L").error().code,
+              hrt::ErrorCode::invalid_argument);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::albumin, "4.301", "g/dL").error().code,
+              hrt::ErrorCode::invalid_argument);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::shbg, "1", "pg/mL").error().code,
+              hrt::ErrorCode::invalid_argument);
+    EXPECT_EQ(hrt::parse_lab_value(hrt::Analyte::albumin, "-1", "g/dL").error().code,
+              hrt::ErrorCode::invalid_argument);
+}

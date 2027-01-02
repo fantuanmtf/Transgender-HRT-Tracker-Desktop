@@ -143,6 +143,24 @@ states the extrapolation. Studies used:
 
 ## Evidence documents
 
+Forecast-capable models (0.0.5):
+
 - [`estradiol_oral.md`](estradiol_oral.md)
 - [`estradiol_sublingual.md`](estradiol_sublingual.md)
 - [`testosterone_cypionate_im.md`](testosterone_cypionate_im.md)
+
+All other 0.0.5 catalog entries (25 entries: estrogens by gel/patch/injection,
+anti-androgens, progestogens, other testosterone routes/gels, and adjuncts) have
+a `docs/pk/<drug-id>.md` evidence note. They are explicitly **tracked-only**: the
+note records identity, dose units/conversions, safety and limitations, and why
+no concentration or effect curve is claimed. `hrt drug show <id>` prints the
+reason, and `hrt forecast` skips tracked-only doses with a disclosure note.
+Tracked-only does not mean a curve exists; do not infer one from dose records.
+
+## Offline runtime
+
+All formulas, constants, catalog metadata, and evidence notes needed at runtime
+are embedded in the local source/binary and local vault. Normal operation makes
+no network calls, sends no telemetry, and downloads nothing. Literature search
+and verification happen only during development and are recorded in the
+evidence documents.

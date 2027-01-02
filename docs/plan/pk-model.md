@@ -170,9 +170,15 @@ limitations, and links to each drug document.
 ## Drug coverage map for 0.0.9
 
 The catalog is organised by regimen direction, then class, then one header per
-drug/route. 0.0.1 implements only the three forecasts listed below. The rest
-of this table is the target inventory; each entry still has to pass the
-evidence gate before it gets a forecast.
+drug/route. 0.0.5 implements the full inventory below: the three existing
+forecast models (estradiol oral, estradiol sublingual, testosterone cypionate
+IM) remain forecast-capable, and the other 25 entries are explicitly
+tracked-only with per-drug evidence notes. Tracked-only entries record
+canonical micrograms (or exact product-specific gel grams converted to
+micrograms) and never produce a fabricated concentration or T-suppression
+curve. Later PK/PD and latent-effect work follows the approved 2027-01-01
+design; an entry still needs a defensible evidence-backed model before it can
+become forecast-capable.
 
 ### Transfeminine (`drugs/transfem/`)
 
@@ -222,6 +228,14 @@ are separate concerns.
 - Implementation must define product-specific application units in the
   evidence/descriptor for each gel, show the conversion to mg of estradiol,
   and test it. Do not encode a universal caliper conversion.
+- 0.0.5 implementation: `hrt dose add` accepts `--gel-grams` only for gel
+  entries (up to 3 decimals, exact whole-microgram conversion; no rounding) and
+  rejects `--mg` for gels and `--gel-grams` for non-gels. Concentrations are
+  0.06% = 600 µg/g, 1% = 10000 µg/g, 1.62% = 16200 µg/g, 2% = 20000 µg/g.
+  For example 1.25 g of 0.06% gel = 750 µg = 0.75 mg, displayed as
+  `0.75 mg (1.25 g gel)`. The 25 g tube is package size and is not a dose
+  unit; there is no package-size CLI option. Gel entries are tracked-only in
+  0.0.5 (no concentration curve).
 
 ## Numeric saturation and formatting
 
@@ -324,10 +338,39 @@ full algorithm, priors, refusal rules, and limitations are documented in
   Prolactin, progesterone, LH, and FSH are recordable in their own canonical
   units but are not fitted to the 0.0.1 E2/T models.
 
+## Fixed-point PK/PD overlay (`hrt forecast --pd`)
+
+The 2027-01-01 approved design adds an opt-in fixed-point physiology overlay
+alongside the unchanged exogenous-only forecast. It is documented in
+[`../../pk/pkpd.md`](../../pk/pkpd.md) and
+[`../../pk/age_testosterone.md`](../../pk/age_testosterone.md):
+
+- Endogenous total T baseline from Khairullah 2014 (PMID 25268961) pooled age
+  midpoint means, with linear interpolation 6.5-18.5 years, clamp/extrapolation
+  warning outside, optional profile override, and a 200.00 pg/mL adrenal floor
+  after gonadectomy.
+- HPG-axis suppression `R(t)` driven by effective E2, dynamic SHBG turnover
+  driven by oral vs parenteral E2 induction and total T, and fixed-point
+  free/bioavailable E2 (Södergård mass action) and T (Vermeulen quadratic).
+- 30-day warm-up cap, hourly internal integration with exact step targets, and
+  output rows sampled at exact requested times. No endogenous ovarian E2 is
+  modeled; exogenous E2/T PK remains the fixed-point Bateman model.
+- `hrt forecast --pd` keeps the standard table unchanged and adds the PD table
+  plus warnings and the exact disclaimer. Antiandrogen concentration/effect
+  curves are not fabricated; latent sensitivity/antiandrogen inference is
+  handled only by the read-only calibration layer under the approved design.
+- The overlay uses fixed-point arithmetic only. Later `include/hrt/infer/` is
+  the sole numeric-exception layer for solving calibration equations, and
+  displayed curves still use fixed-point predictors with bounded quantized
+  factors.
+
 ## Documentation deliverables
 
 - `docs/pk/README.md`: shared model, equations, evidence protocol, numeric
-  saturation policy, limitations.
+  saturation policy, limitations, offline runtime.
+- `docs/pk/pkpd.md` and `docs/pk/age_testosterone.md`: fixed-point PK/PD overlay
+  formulas, constants, warm-up, warnings, and age baseline evidence.
+- `docs/pk/calibration.md`: bounded calibration methods, priors, refusal rules.
 - `docs/pk/estradiol_oral.md`, `docs/pk/estradiol_sublingual.md`,
   `docs/pk/testosterone_cypionate_im.md`: 0.0.1 evidence gate.
 - Later: one document per modelled drug/route, cross-linked from its header

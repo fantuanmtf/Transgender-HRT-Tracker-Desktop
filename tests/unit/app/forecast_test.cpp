@@ -33,7 +33,6 @@ TEST(forecast_uses_large_stored_dose_without_clamp) {
     spec.params = BatemanParams{Fp::one(), Fp::from_int(1000000000),
                                 Fp::from_ratio(1, 3600), Fp::from_ratio(1, 3600), 0};
     spec.evidence_doc = "test";
-    spec.has_forecast = true;
     const std::array<const DrugSpec*, 1> catalog{&spec};
     const Instant t0{1767225600};
     const DoseEvent small{1, "test_no_ceiling", 10000000000LL, t0};  // old oral ceiling
@@ -98,7 +97,6 @@ TEST(forecast_superposition_and_numeric_saturation) {
     sat_spec.params = BatemanParams{Fp::one(), Fp::from_int(1), Fp::from_ratio(1, 3600),
                                     Fp::from_ratio(1, 3600), 0};
     sat_spec.evidence_doc = "test";
-    sat_spec.has_forecast = true;
     const std::array<const DrugSpec*, 1> sat_catalog{&sat_spec};
     const DoseEvent sat_dose{1, "test_saturating", 1000000000LL, t0};
     const auto sat = build_forecast({sat_dose}, sat_catalog,

@@ -23,7 +23,8 @@ inline constexpr DrugSpec kEstradiolOral{
         0,
     },
     "docs/pk/estradiol_oral.md",
-    true,
+    "",
+    "Model estimate only; do not change prescribed dose based on forecast output. Oral estradiol hepatic effects are not modeled here.",
 };
 
 }  // namespace hrt

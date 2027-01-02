@@ -1,4 +1,4 @@
-# Bounded lab calibration (0.0.3)
+# Bounded lab calibration (0.0.3, extended 0.1.0)
 
 This document describes the two bounded, fixed-point calibration methods
 shipped in 0.0.3. Calibration is a model display aid, not a diagnostic or a
@@ -206,3 +206,63 @@ explicitly. No dose advice, ranking, or change is produced.
   intervals and not a joint region for `exposure-ke`.
 - A calibrated curve is one model interpretation of the recorded data, never
   a single "true level", and is not medical advice.
+
+
+## Inference methods (0.1.0)
+
+The four inference methods are opt-in additions alongside the fixed-point
+`exposure` and `exposure-ke` methods. They accept optional `--pd` and use
+`double` arithmetic only inside `include/hrt/infer/` to solve inference
+equations; displayed prior/calibrated curves are still fixed-point predictions
+multiplied by bounded factors and quantized per-row corrections. No floating-
+point value is printed as a model level.
+
+Common settings: observation log SD 0.13 (about 13%); truncated bounds for
+`s` (exposure) and `rho` (E2 sensitivity) `[0.25, 4]` with log-range ln 16,
+`k` (clearance multiplier) `[0.5, 2]` with log-range ln 4, and `aa`
+(residual antiandrogen factor) `[0.05, 1]` with log-range ln 20. Priors are
+`ln s ~ N(0, 0.5^2)`, `ln k ~ N(0, 0.35^2)`, `ln rho ~ N(0, 0.5^2)`, and
+`ln aa ~ N(0, 1.0^2)`, truncated to bounds; full-bayes uses a Student-t
+nu=4, scale 0.5 prior on `ln s`. Clearance field: 21 log-spaced knots on
+`k in [0.5, 2]`, scaling the selected analyte's exogenous clearance; log
+concentration is linearly interpolated in `ln k` and clamped at endpoints.
+Collection clusters split when a gap exceeds 6 hours. Usable labs require
+positive measurement and positive, non-capped, at-least-0.01 pg/mL selected-
+model prediction at a time at or before `--to`. Width refusal: any fitted
+90% marginal interval wider than 50% of its allowed log range is refused
+(except OU-Kalman, which has only the minimum-lab rule); continuous methods
+warn when an estimate or interval endpoint is within 0.001 log units of a
+bound. These are conservative algorithm assumptions informed by the Oyama
+reference and the existing variability evidence, not new clinical constants.
+
+- **`hybrid-mipd`** (at least 3 usable labs and 3 clusters): bounded MAP over
+  `(ln s, ln k)` with Gaussian priors and an always-Student-t (nu=4)
+  likelihood; five clearance-knot starts; deterministic optimization; 90%
+  Laplace intervals from the inverse Hessian.
+- **`ekf`** (at least 3 labs and 3 clusters): filtered causal state
+  `[ln s, ln k]` with initial covariance diag(0.25, 0.1225), per-lab process
+  noise `ln(1.01)^2`/`ln(1.005)^2`, measurement variance `0.13^2`, and
+  finite-difference clearance slope; final state and covariance intervals.
+- **`ou-kalman`** (at least 2 labs): retrospective exact OU/GP correction of
+  log residuals with stationary variance 0.25, correlation time 336 h, and
+  measurement variance `0.13^2`; continuous time-varying correction, clamped
+  to `[0.01, 100]`, with a reference interval at the latest usable lab.
+- **`full-bayes`** (>=3 labs/3 clusters; `--pd` testosterone >=4 labs/3
+  clusters): seven drift hypotheses (no drift prior 1/3; six OU drift
+  hypotheses with tau 336 h/90 d/365 d and share 0.25/0.5, each prior 1/9),
+  Gaussian log-space likelihood after analytic drift marginalization,
+  per-lab assay-floor/time-slope SD, deterministic MAP + Laplace evidence,
+  BMA weights, factor and latest-lab correction intervals (Laplace mixture),
+  and per-row drift correction. `--pd` E2 does not fit PD latents. `--pd`
+  testosterone always includes `rho`; `aa` is included only when an
+  antiandrogen dose exists at/before the latest usable lab and at least two
+  usable labs follow it. `rho` is not a diagnosis or receptor test; `aa` is a
+  residual non-causal individual factor, not drug concentration or proof of
+  drug effect.
+
+All inference output keeps the fixed report contract (prior/calibrated curves,
+measured statuses, data quality, read-only statement, exact disclaimer),
+adds model (`standard` or `pd`), assumptions, factor estimates/intervals,
+hypothesis weights, reference correction interval when applicable, notes, and
+method-specific uncertainty caveats. Valid refusals exit 0; invalid inputs use
+normal error exit codes. Calibration never mutates doses, labs, or the vault.

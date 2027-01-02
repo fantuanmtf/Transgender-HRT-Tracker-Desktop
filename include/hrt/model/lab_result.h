@@ -33,6 +33,8 @@ inline std::string_view canonical_lab_unit(Analyte analyte) noexcept {
         case Analyte::prolactin: return "ng/mL";
         case Analyte::lh:
         case Analyte::fsh: return "mIU/mL";
+        case Analyte::shbg: return "nmol/L";
+        case Analyte::albumin: return "g/dL";
     }
     return "";
 }
@@ -57,7 +59,9 @@ inline bool known_analyte(Analyte analyte) noexcept {
         case Analyte::progesterone:
         case Analyte::prolactin:
         case Analyte::lh:
-        case Analyte::fsh: return true;
+        case Analyte::fsh:
+        case Analyte::shbg:
+        case Analyte::albumin: return true;
     }
     return false;
 }
@@ -106,6 +110,38 @@ inline Result<std::int64_t> parse_lab_value(
             }
             decimals = 2;
             break;
+        case Analyte::shbg:
+            if (lowered != "nmol/l") {
+                return Result<std::int64_t>::err(
+                    ErrorCode::invalid_argument,
+                    "unsupported unit for shbg: " + std::string(unit));
+            }
+            decimals = 2;
+            break;
+        case Analyte::albumin: {
+            if (lowered == "g/dl") {
+                decimals = 2;
+                break;
+            }
+            if (lowered == "g/l") {
+                const auto parsed = parse_scaled_decimal(
+                    value_text, 2,
+                    static_cast<std::uint64_t>(kMaxLabHundredths) * 10ULL);
+                if (!parsed.ok()) {
+                    return Result<std::int64_t>::err(parsed.error().code, parsed.error().message);
+                }
+                if (parsed.value() % 10 != 0) {
+                    return Result<std::int64_t>::err(
+                        ErrorCode::invalid_argument,
+                        "albumin g/L value has more precision than 0.01 g/dL");
+                }
+                return Result<std::int64_t>::ok(
+                    static_cast<std::int64_t>(parsed.value() / 10));
+            }
+            return Result<std::int64_t>::err(
+                ErrorCode::invalid_argument,
+                "unsupported unit for albumin: " + std::string(unit));
+        }
         default:
             return Result<std::int64_t>::err(ErrorCode::invalid_argument, "unknown analyte");
     }

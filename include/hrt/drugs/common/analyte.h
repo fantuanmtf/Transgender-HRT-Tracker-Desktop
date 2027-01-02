@@ -6,7 +6,7 @@
 
 namespace hrt {
 
-enum class Analyte { estradiol, testosterone, progesterone, prolactin, lh, fsh };
+enum class Analyte { estradiol, testosterone, progesterone, prolactin, lh, fsh, shbg, albumin };
 
 inline std::string_view to_string(Analyte analyte) noexcept {
     switch (analyte) {
@@ -16,6 +16,8 @@ inline std::string_view to_string(Analyte analyte) noexcept {
         case Analyte::prolactin: return "prolactin";
         case Analyte::lh: return "lh";
         case Analyte::fsh: return "fsh";
+        case Analyte::shbg: return "shbg";
+        case Analyte::albumin: return "albumin";
     }
     return "unknown";
 }
@@ -27,6 +29,8 @@ inline Result<Analyte> parse_analyte(std::string_view text) {
     if (text == "prolactin") return Result<Analyte>::ok(Analyte::prolactin);
     if (text == "lh") return Result<Analyte>::ok(Analyte::lh);
     if (text == "fsh") return Result<Analyte>::ok(Analyte::fsh);
+    if (text == "shbg") return Result<Analyte>::ok(Analyte::shbg);
+    if (text == "albumin") return Result<Analyte>::ok(Analyte::albumin);
     return Result<Analyte>::err(ErrorCode::invalid_argument, "unknown analyte");
 }
 

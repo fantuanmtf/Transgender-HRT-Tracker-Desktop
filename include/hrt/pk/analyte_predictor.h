@@ -47,14 +47,12 @@ inline Result<std::vector<ResolvedDose>> resolve_doses(
             return Result<std::vector<ResolvedDose>>::err(ErrorCode::not_found,
                                                           "unknown drug: " + event.drug_id);
         }
-        const auto valid_params = validate_bateman_params(spec->params);
-        if (!valid_params.ok()) {
-            return Result<std::vector<ResolvedDose>>::err(valid_params.error().code,
-                                                          valid_params.error().message);
-        }
-        if (!spec->has_forecast) {
-            return Result<std::vector<ResolvedDose>>::err(
-                ErrorCode::unsupported, "drug has no forecast model: " + event.drug_id);
+        if (spec->params.has_value()) {
+            const auto valid_params = validate_bateman_params(*spec->params);
+            if (!valid_params.ok()) {
+                return Result<std::vector<ResolvedDose>>::err(valid_params.error().code,
+                                                              valid_params.error().message);
+            }
         }
         resolved.push_back(ResolvedDose{&event, spec});
     }
@@ -78,10 +76,11 @@ inline Result<AnalyteFpLevel> predict_analyte_level(
     Fp total = Fp::zero();
     bool saturated = false;
     for (const ResolvedDose& item : doses) {
-        if (item.drug->analyte != analyte) continue;
+        if (!item.drug->params.has_value() || !item.drug->analyte.has_value()) continue;
+        if (*item.drug->analyte != analyte) continue;
         if (item.event->at.seconds > at.seconds) continue;
         const std::int64_t elapsed = at.seconds - item.event->at.seconds;
-        BatemanParams params = item.drug->params;
+        BatemanParams params = *item.drug->params;
         params.ke_per_second = sat_mul(params.ke_per_second, ke_scale);
         const auto level = bateman_level(params, item.event->dose_ug, elapsed);
         if (!level.ok()) {
