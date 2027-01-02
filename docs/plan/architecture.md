@@ -13,8 +13,10 @@
   `tests/support/test.h`. Qt is a later front-end, not a dependency of 0.0.x.
 - **One responsibility per file.** In particular there is no `pk.h`, no
   `crypto.h`, and no single command file that contains the whole CLI.
-- **Deterministic, integer-only computation and output.** No `float`, `double`,
-  or `long double` in library or CLI code, including parsing and formatting.
+- **Deterministic, fixed-point computation and output.** No `float`, `double`,
+  or `long double` in library or CLI prediction/storage code, including parsing
+  and formatting. Approved 0.1.0 exception: `include/hrt/infer/` may use `double`
+  internally for inference equations; displayed model levels stay fixed-point.
 - **Tests are part of every task.** TDD is the default; sanitizer and fuzz
   builds are added as the model and parsers grow.
 
@@ -32,21 +34,25 @@ include/hrt/
     fp.h                     # Q32.32 fixed-point value and saturating arithmetic
     fp_exp.h                 # fixed-point exp with bounded domain
     decimal.h                # exact decimal parsing to scaled integers
+    decimal_format.h         # integer-only scaled/fixed-point decimal formatting
     pgml.h                   # integer hundredths of pg/mL + capped flag + formatter
     time.h                   # Instant, Duration, UTC ISO-8601 parsing/formatting
   model/
-    profile.h                # regimen direction, age, height, weight
+    profile.h                # regimen direction, age, height, weight, gonadectomy, baseline T
     dose_event.h             # DoseEvent
     schedule.h               # bounded expansion of repeating doses
+    lab_result.h             # LabResult, exact lab units, conversion and validation
+    journal_entry.h          # 0.0.4+, journal entry validation and UTF-8 checks
   pk/
     params.h                 # BatemanParams, shared PK units
     bateman.h                # one-compartment first-order input/elimination
-    calibration.h            # 0.0.3+, bounded fitting
+    analyte_predictor.h      # shared fixed-point analyte prediction and scale hooks
   drugs/
     common/
-      analyte.h              # Analyte (estradiol, testosterone, ...)
+      analyte.h              # Analyte (estradiol, testosterone, prolactin, ...)
       route.h                # Route (oral, sublingual, intramuscular, ...)
-      drug_spec.h            # DrugSpec descriptor
+      drug_spec.h            # DrugSpec descriptor, optional forecast model, units
+      gel_dose.h             # 0.0.5+, exact gel grams <-> micrograms conversion
     transfem/
       antiandrogen/          # spironolactone.h, cyproterone_acetate.h, ...
       estrogen/              # estradiol_oral.h, estradiol_sublingual.h, ...
@@ -54,15 +60,40 @@ include/hrt/
     transmasc/
       androgen/              # testosterone_cypionate_im.h, ...
       adjunct/               # ...
+    catalog_tracked.h        # 0.0.5+, tracked-only descriptors with reasons and evidence
     catalog.h                # composition only: includes descriptors and lists pointers
   app/
-    forecast.h               # clamp + evaluate + sum across events
+    forecast.h               # time-grid forecast built on analyte_predictor
+    lab_overlay.h            # E2/T lab overlay at exact collection times
+    calibration.h            # read-only run_calibration pipeline/outcome
+    calibration_methods.h    # six-method metadata (fixed plus inference)
+    calibration_infer_detail.h # inference-method calibration bridge
+    lab_csv.h                # 0.1.0 CSV lab import parser
     vault_service.h          # load/validate/mutate/save use cases (CLI and later GUI)
+  pd/
+    age_baseline.h           # Khairullah age-baseline fixed-point curve
+    binding.h                # fixed-point free/bioavailable E2 and T binding
+    dynamics.h               # HPG-axis suppression and dynamic SHBG turnover
+    pd_forecast.h            # opt-in fixed-point PK/PD forecast builder
+  infer/                    # 0.1.0+, double-precision inference equations only
+                            # (full_bayes.h is one evaluator over the 500-line soft limit by design)
+    constants.h matrix.h stats.h types.h optimize.h field.h
+    predict.h checks.h report.h outcome_helpers.h run.h
+    mipd.h ekf.h ou_kalman.h full_bayes.h
+  fit/
+    grid.h                   # log2 parameter grid and fixed-point factor conversion
+    objective.h              # observation residuals, prior term, posterior weight
+    posterior.h              # marginal summaries, discretised intervals
+    method.h                 # calibration method and evaluator interfaces
+    exposure.h               # exposure method evaluator
+    exposure_ke.h            # exposure-ke method evaluator
+    registry.h               # method metadata, bounds, priors, lookup
   store/
     json_value.h             # JSON value model (integers only; no number floats)
     json_parser.h            # strict parser split as it grows
     json_writer.h            # deterministic serializer
-    vault.h                  # Vault in-memory document, schema version 1
+    vault.h                  # Vault in-memory document, schema version 4
+    vault_codec.h            # strict schema 1/2/3/4 decode, schema 4 encode
     vault_path.h             # OS default location and --vault override
     vault_io.h               # atomic read/write, permissions
     sealed_store.h           # 0.0.2+ encryption envelope dispatch
@@ -76,29 +107,39 @@ include/hrt/
     wipe.h                   # destructive overwrite/truncate/unlink helper
     gpg_backend.h            # system GnuPG PQC adapter
     openssl_backend.h        # system OpenSSL CMS adapter (runtime-probed)
-  fit/                       # 0.0.3+, calibration and identifiability
   journal/                   # 0.0.4+, journal entries
   guides/                    # 0.0.6+, generated byte arrays from docs/guides/en/
 
 src/cli/
   main.cpp                   # global option parsing and dispatch only
   args.h / args.cpp          # argv helpers, no domain logic
+  dispatch.h / dispatch.cpp  # command routing and usage
   exit_code.h
   commands/
-    command_context.h        # vault path, streams, loaded vault/session
+    command_context.h        # vault path, streams, error reporting
     version.cpp
     init.cpp
+    key.cpp
     profile.cpp
-    drugs.cpp
+    drugs.cpp                # drugs and drug show
     dose.cpp
+    lab.cpp
     forecast.cpp
+    calibrate.cpp
+    journal.cpp              # 0.0.4+
+    issue.cpp
     guide.cpp                # 0.0.6+
   render/
-    pgml_text.h / .cpp
     forecast_table.h / .cpp
-    usage.h / .cpp
+    lab_table.h / .cpp
+    lab_overlay_table.h / .cpp
+    calibration_report.h / .cpp
+    journal_table.h / .cpp   # 0.0.4+
+    pd_table.h / .cpp        # opt-in PD table renderer
+    text_format.h / .cpp
   io/
     cli_io.h / .cpp          # file/stdin/stdout plumbing only
+    password.h / .cpp
 
 src/gui/                     # Qt, later track; depends on include/hrt and app
 

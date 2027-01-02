@@ -39,7 +39,7 @@ TEST(cli_full_plaintext_flow) {
     const auto v = (dir / "vault.json").string();
     auto r = run_cli({"--vault", v, "version"});
     EXPECT_EQ(r.exit_code, 0);
-    EXPECT_TRUE(r.out.find("hrt 0.0.1") != std::string::npos);
+    EXPECT_TRUE(r.out.find("hrt 0.1.0") != std::string::npos);
     r = run_cli({"--vault", v, "init", "--direction", "feminizing", "--age", "28",
                  "--height-cm", "170.0", "--weight-kg", "65.000"});
     EXPECT_EQ(r.exit_code, 0);
@@ -178,11 +178,63 @@ TEST(cli_remove_and_empty_vault) {
     std::filesystem::remove_all(dir);
 }
 
+TEST(cli_forecast_overlays_modeled_labs_at_exact_times) {
+    const auto dir = make_temp_dir();
+    const auto v = (dir / "vault.json").string();
+    auto r = run_cli({"--vault", v, "init", "--direction", "feminizing", "--age", "28",
+                      "--height-cm", "170.0", "--weight-kg", "65.000"});
+    EXPECT_EQ(r.exit_code, 0);
+    r = run_cli({"--vault", v, "dose", "add", "--drug", "estradiol_oral", "--mg", "2",
+                 "--at", "2026-01-01T00:00:00Z"});
+    EXPECT_EQ(r.exit_code, 0);
+    r = run_cli({"--vault", v, "lab", "add", "--analyte", "testosterone", "--value", "550",
+                 "--unit", "ng/dL", "--at", "2026-01-01T00:00:00Z"});
+    EXPECT_EQ(r.exit_code, 0);
+    r = run_cli({"--vault", v, "lab", "add", "--analyte", "estradiol", "--value", "100",
+                 "--unit", "pg/mL", "--at", "2026-01-01T04:00:00Z"});
+    EXPECT_EQ(r.exit_code, 0);
+    r = run_cli({"--vault", v, "lab", "add", "--analyte", "prolactin", "--value", "12",
+                 "--unit", "ng/mL", "--at", "2026-01-01T04:00:00Z"});
+    EXPECT_EQ(r.exit_code, 0);
+    r = run_cli({"--vault", v, "lab", "add", "--analyte", "estradiol", "--value", "50",
+                 "--unit", "pg/mL", "--at", "2026-01-03T00:00:00Z"});
+    EXPECT_EQ(r.exit_code, 0);
+    r = run_cli({"--vault", v, "forecast", "--from", "2026-01-01T00:00:00Z",
+                 "--to", "2026-01-02T00:00:00Z", "--step", "12h"});
+    EXPECT_EQ(r.exit_code, 0);
+    EXPECT_TRUE(r.out.find("Measured labs in range") != std::string::npos);
+    EXPECT_TRUE(r.out.find("PRIOR MODEL (pg/mL)") != std::string::npos);
+    EXPECT_TRUE(r.out.find("5500.00 pg/mL") != std::string::npos);
+    EXPECT_TRUE(r.out.find("100.00 pg/mL") != std::string::npos);
+    EXPECT_TRUE(r.out.find("prolactin") == std::string::npos);
+    EXPECT_TRUE(r.out.find("50.00 pg/mL") == std::string::npos);
+    EXPECT_TRUE(r.out.find("2026-01-01T04:00:00Z") != std::string::npos);
+    const std::string disclaimer =
+        "Model estimate only. Not medical advice. Do not change your prescribed dose based on this output.\n";
+    EXPECT_TRUE(r.out.ends_with(disclaimer));
+    std::filesystem::remove_all(dir);
+}
+
+TEST(cli_forecast_without_labs_has_no_overlay) {
+    const auto dir = make_temp_dir();
+    const auto v = (dir / "vault.json").string();
+    auto r = run_cli({"--vault", v, "init", "--direction", "feminizing", "--age", "28",
+                      "--height-cm", "170.0", "--weight-kg", "65.000"});
+    EXPECT_EQ(r.exit_code, 0);
+    r = run_cli({"--vault", v, "forecast", "--from", "2026-01-01T00:00:00Z",
+                 "--to", "2026-01-01T00:00:00Z", "--step", "1h"});
+    EXPECT_EQ(r.exit_code, 0);
+    EXPECT_TRUE(r.out.find("Measured labs in range") == std::string::npos);
+    EXPECT_TRUE(r.out.find("TIME (UTC)") != std::string::npos);
+    std::filesystem::remove_all(dir);
+}
+
 TEST(cli_drug_show_discloses_no_covariate_effect) {
     const auto r = run_cli({"drug", "show", "estradiol_oral"});
     EXPECT_EQ(r.exit_code, 0);
-    EXPECT_TRUE(r.out.find("covariates: No covariate effect is applied; age, height, and weight "
-                           "are stored only.") != std::string::npos);
+    EXPECT_TRUE(r.out.find("covariates: Age is used only by opt-in `forecast --pd` baseline; "
+                           "height and weight are stored only.") != std::string::npos);
+    EXPECT_TRUE(r.out.find("safety: ") != std::string::npos);
 }
 
 TEST(cli_issue_prints_github_url) {

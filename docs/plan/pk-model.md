@@ -170,9 +170,15 @@ limitations, and links to each drug document.
 ## Drug coverage map for 0.0.9
 
 The catalog is organised by regimen direction, then class, then one header per
-drug/route. 0.0.1 implements only the three forecasts listed below. The rest
-of this table is the target inventory; each entry still has to pass the
-evidence gate before it gets a forecast.
+drug/route. 0.0.5 implements the full inventory below: the three existing
+forecast models (estradiol oral, estradiol sublingual, testosterone cypionate
+IM) remain forecast-capable, and the other 25 entries are explicitly
+tracked-only with per-drug evidence notes. Tracked-only entries record
+canonical micrograms (or exact product-specific gel grams converted to
+micrograms) and never produce a fabricated concentration or T-suppression
+curve. Later PK/PD and latent-effect work follows the approved 2027-01-01
+design; an entry still needs a defensible evidence-backed model before it can
+become forecast-capable.
 
 ### Transfeminine (`drugs/transfem/`)
 
@@ -222,6 +228,14 @@ are separate concerns.
 - Implementation must define product-specific application units in the
   evidence/descriptor for each gel, show the conversion to mg of estradiol,
   and test it. Do not encode a universal caliper conversion.
+- 0.0.5 implementation: `hrt dose add` accepts `--gel-grams` only for gel
+  entries (up to 3 decimals, exact whole-microgram conversion; no rounding) and
+  rejects `--mg` for gels and `--gel-grams` for non-gels. Concentrations are
+  0.06% = 600 µg/g, 1% = 10000 µg/g, 1.62% = 16200 µg/g, 2% = 20000 µg/g.
+  For example 1.25 g of 0.06% gel = 750 µg = 0.75 mg, displayed as
+  `0.75 mg (1.25 g gel)`. The 25 g tube is package size and is not a dose
+  unit; there is no package-size CLI option. Gel entries are tracked-only in
+  0.0.5 (no concentration curve).
 
 ## Numeric saturation and formatting
 
@@ -283,40 +297,80 @@ For 0.0.1 the three initial descriptors are expected to use population
 parameters only unless a source provides a covariate equation; the evidence
 documents must state this explicitly.
 
-## Labs and calibration (0.0.3+)
+## Labs and calibration (0.0.3)
 
-The target behaviour is a bounded, deterministic calibration of a small number
-of individual factors (for example, a log-scale multiplier on clearance or
-bioavailability) against the user's measured levels, with population
-parameters as the prior.
+0.0.3 implements bounded, deterministic calibration of at most two individual
+factors against measured levels, with population parameters as the prior. The
+full algorithm, priors, refusal rules, and limitations are documented in
+[`../../pk/calibration.md`](../../pk/calibration.md).
 
-Design principles, to be made concrete in a dedicated 0.0.3 design before
-implementation:
+- **Inputs:** lab analyte, exact canonical value in integer hundredths
+  (`pg/mL` for estradiol/testosterone, `ng/mL` for progesterone/prolactin,
+  `mIU/mL` for LH/FSH), unit, collection time, and the dose history around
+  that time. Missing timing or dose context (or a zero/capped population
+  prediction) prevents a point from being used and is shown as an exclusion
+  reason.
+- **Methods:** the user selects `exposure` (one bounded concentration
+  multiplier `s`) or `exposure-ke` (`s` plus a multiplier `k` on the
+  elimination rate constant `ke`). Both use base-2 log grids, hard bounds
+  (`s in [0.25, 4]`, `k in [0.5, 2]`), Gaussian log2 priors, a 30% relative
+  observation error, fixed-point posterior weights, and central 90% marginal
+  intervals. There is no default method and no fallback.
+- **Identifiability first:** `exposure` requires at least 2 usable labs;
+  `exposure-ke` requires at least 4 usable labs across at least 2 distinct
+  collection times. Calibration refuses if a 90% marginal interval exceeds
+  50% of the allowed parameter range or if no valid grid candidate exists.
+  Refusal shows the population model with the measurements overlaid; it never
+  fits an unconstrained curve.
+- **Output:** prior curve, calibrated curve, measured points at exact
+  collection times, factor estimates and 90% marginal intervals (when
+  accepted), bound warnings, and a data-quality statement with
+  usable/excluded/ignored counts. Never a single "true level".
+- **No feedback into dosing:** calibration is read-only and never suggests,
+  changes, or ranks doses. It does not change stored doses or lab values.
+  Every report ends with the model-estimate disclaimer.
+- **Determinism:** fitting, weights, intervals, and rendering use integer
+  fixed-point arithmetic only; no floating point. Grid factors use the
+  existing fixed-point exponential on the log2 parameter grid.
+- **Units:** estradiol and testosterone are stored in canonical `pg/mL`
+  integer hundredths; testosterone `ng/dL` converts exactly as
+  `pg/mL = ng/dL * 10`, and `ng/mL` as `pg/mL = ng/mL * 1000`, parsed exactly.
+  Prolactin, progesterone, LH, and FSH are recordable in their own canonical
+  units but are not fitted to the 0.0.1 E2/T models.
 
-- **Inputs:** lab analyte, numeric value in pg/mL (integer hundredths), unit,
-  collection time, and the dose history around that time. Missing timing or
-  dose context prevents calibration for that point.
-- **Identifiability first:** one or two measurements usually cannot identify
-  several PK parameters. If the data cannot constrain a parameter, refuse to
-  fit it and show the population model with the measurements overlaid.
-- **Regularisation:** parameters are bounded and pulled toward population
-  values; the prior width must be stated. No unconstrained curve fitting.
-- **Output:** prior curve, calibrated curve, measured points, parameter
-  interval, and a data-quality statement. Never a single "true level".
-- **No feedback into dosing:** calibration never suggests, changes, or ranks
-  doses. It does not change stored doses or lab values.
-- **Determinism:** the optimiser and its arithmetic must follow the
-  no-floating-point policy; the concrete algorithm (for example a fixed-point
-  grid/coordinate search) is chosen in the 0.0.3 plan after evidence review.
-- **Units:** estradiol and testosterone in pg/mL; if a lab reports testosterone
-  in ng/dL, conversion is `pg/mL = ng/dL * 10`, parsed exactly. Prolactin,
-  progesterone, LH, FSH, and other analytes are recordable in their own units
-  but are not fitted to the 0.0.1 E2/T models without an evidence-backed model.
+## Fixed-point PK/PD overlay (`hrt forecast --pd`)
+
+The 2027-01-01 approved design adds an opt-in fixed-point physiology overlay
+alongside the unchanged exogenous-only forecast. It is documented in
+[`../../pk/pkpd.md`](../../pk/pkpd.md) and
+[`../../pk/age_testosterone.md`](../../pk/age_testosterone.md):
+
+- Endogenous total T baseline from Khairullah 2014 (PMID 25268961) pooled age
+  midpoint means, with linear interpolation 6.5-18.5 years, clamp/extrapolation
+  warning outside, optional profile override, and a 200.00 pg/mL adrenal floor
+  after gonadectomy.
+- HPG-axis suppression `R(t)` driven by effective E2, dynamic SHBG turnover
+  driven by oral vs parenteral E2 induction and total T, and fixed-point
+  free/bioavailable E2 (Södergård mass action) and T (Vermeulen quadratic).
+- 30-day warm-up cap, hourly internal integration with exact step targets, and
+  output rows sampled at exact requested times. No endogenous ovarian E2 is
+  modeled; exogenous E2/T PK remains the fixed-point Bateman model.
+- `hrt forecast --pd` keeps the standard table unchanged and adds the PD table
+  plus warnings and the exact disclaimer. Antiandrogen concentration/effect
+  curves are not fabricated; latent sensitivity/antiandrogen inference is
+  handled only by the read-only calibration layer under the approved design.
+- The overlay uses fixed-point arithmetic only. Later `include/hrt/infer/` is
+  the sole numeric-exception layer for solving calibration equations, and
+  displayed curves still use fixed-point predictors with bounded quantized
+  factors.
 
 ## Documentation deliverables
 
 - `docs/pk/README.md`: shared model, equations, evidence protocol, numeric
-  saturation policy, limitations.
+  saturation policy, limitations, offline runtime.
+- `docs/pk/pkpd.md` and `docs/pk/age_testosterone.md`: fixed-point PK/PD overlay
+  formulas, constants, warm-up, warnings, and age baseline evidence.
+- `docs/pk/calibration.md`: bounded calibration methods, priors, refusal rules.
 - `docs/pk/estradiol_oral.md`, `docs/pk/estradiol_sublingual.md`,
   `docs/pk/testosterone_cypionate_im.md`: 0.0.1 evidence gate.
 - Later: one document per modelled drug/route, cross-linked from its header

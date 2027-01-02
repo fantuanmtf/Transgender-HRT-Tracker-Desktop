@@ -212,4 +212,8 @@ inline Status write_text_file_atomic(const std::filesystem::path& path, std::str
 
 #endif
 
+inline Status write_bytes_atomic(const std::filesystem::path& path, std::string_view bytes) {
+    return write_text_file_atomic(path, bytes);
+}
+
 }  // namespace hrt

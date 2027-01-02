@@ -4,7 +4,7 @@
 
 namespace hrt {
 
-inline constexpr std::string_view kVersion = "0.0.1";
+inline constexpr std::string_view kVersion = "0.1.0";
 inline constexpr std::string_view version_string() noexcept { return kVersion; }
 
 }  // namespace hrt
